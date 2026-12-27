@@ -220,7 +220,7 @@ def test_concurrent_clients_connect_over_localhost_tcp_and_sync_lobby() -> None:
             for client in clients:
                 client.close()
 
-    assert _wait_until(lambda: lobby.player_count == 0)
+        assert _wait_until(lambda: lobby.player_count == 0)
 
 
 def test_host_token_authentication_over_real_tcp_connections() -> None:
