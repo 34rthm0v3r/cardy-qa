@@ -63,17 +63,15 @@ def validate_action(state: GameState, action: GameAction) -> None:
 def apply_action(state: GameState, action: GameAction) -> GameState:
     """Play: move the card and record the holder. Pass: record the player.
 
-    A 2 also clears the table and the passed list.
+    A 2 starts a fresh sub-round with the same leader.
     """
     if action.action_type == ACTION_PLAY:
         card_id = action.payload["card_ids"][0]
         card = next(c for c in _player(state, action.player_id).hand.cards if c.card_id == card_id)
         moved = rules.move_cards_to_table(state, action.player_id, action.payload["card_ids"])
-        updates: dict[str, Any] = {CUSTOM_STATE_LAST_PLAY_PLAYER: action.player_id}
         if card.attribute("rank") == SPECIAL_RANK:
-            moved = clear_table(moved)
-            updates[CUSTOM_STATE_PASSED_PLAYERS] = ()
-        return with_custom_state(moved, updates)
+            return _clear_round(moved)
+        return with_custom_state(moved, {CUSTOM_STATE_LAST_PLAY_PLAYER: action.player_id})
     passed = _passed(state) + (action.player_id,)
     return with_custom_state(state, {CUSTOM_STATE_PASSED_PLAYERS: passed})
 
@@ -191,11 +189,14 @@ def _reset_if_needed(
         if len(waiting) > 1:
             return state
         leader = waiting[0] if waiting else _seat_after(seat_order or state, anchor_id, ids)
-    reset = with_custom_state(
+    return replace(_clear_round(state), active_player_id=leader)
+
+
+def _clear_round(state: GameState) -> GameState:
+    return with_custom_state(
         clear_table(state),
         {CUSTOM_STATE_PASSED_PLAYERS: (), CUSTOM_STATE_LAST_PLAY_PLAYER: None},
     )
-    return replace(reset, active_player_id=leader)
 
 
 __all__ = [

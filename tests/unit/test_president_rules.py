@@ -509,6 +509,8 @@ def test_two_clears_table_and_same_player_keeps_the_turn() -> None:
     assert state.table.cards == ()
     assert state.active_player_id == "p1"
     assert state.turn_number == 1
+    assert state.custom_state["last_play_player_id"] is None
+    assert state.last_action.cards == (card("a2", "2"),)
     assert [c.card_id for c in state.players[0].hand.cards] == ["a1"]
 
 
@@ -531,28 +533,21 @@ def test_two_resets_passed_players_in_custom_state() -> None:
     assert state.active_player_id == "p1"
 
 
-def test_two_after_partial_passes_clears_passed_and_new_sub_round_starts() -> None:
-    state = make_state(
-        players=[
-            ("p1", "A", [card("a1", "5"), card("a2", "9"), card("a3", "4")]),
-            ("p2", "B", [card("b1", "J"), card("b2", "2"), card("b3", "4")]),
-            ("p3", "C", hand3("c")),
-            ("p4", "D", hand3("d")),
-        ],
-    )
+def test_two_clears_partial_passes_and_a_departing_leader_is_replaced() -> None:
+    state = make_state(players=[
+        ("p1", "A", hand3("a")),
+        ("p2", "B", hand3("b")),
+        ("p3", "C", [card("c1", "2"), card("c2", "3")]),
+    ])
     state = act(state, play("p1", "a1"))
-    state = act(state, play("p2", "b1"))
-    state = act(state, passing("p3"))
-    assert passed(state) == ("p3",)
-    state = act(state, passing("p4"))
-    state = act(state, passing("p1"))
-    assert state.active_player_id == "p2"
-    assert state.table.cards == ()
-    # new sub-round, p2 leads with the 2 and keeps the turn
-    state = act(state, play("p2", "b2"))
-    assert state.active_player_id == "p2"
+    state = act(state, passing("p2"))
+    assert passed(state) == ("p2",)
+    state = act(state, play("p3", "c1"))
+    assert state.active_player_id == "p3"
     assert passed(state) == ()
     assert state.table.cards == ()
+    assert state.custom_state["last_play_player_id"] is None
+    assert remove(state, "p3").active_player_id == "p1"
 
 
 def test_player_after_a_two_can_play_any_card_next_turn() -> None:
@@ -600,6 +595,7 @@ def test_two_as_final_card_wins_when_it_clears_the_table_too() -> None:
     assert new.winner_id == "p1"
     assert new.end_reason == "empty_hand"
     assert new.table.cards == ()
+    assert new.custom_state["last_play_player_id"] is None
     assert new.turn_number == 1
 
 
