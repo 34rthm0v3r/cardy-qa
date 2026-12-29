@@ -72,7 +72,7 @@ You need at least **2 players** (for example, two terminal windows on the same m
 
 ### 1. Host a Game (Player 1)
 
-From the repository root (where `configs/sample.json` is located), start Cardy:
+Start Cardy from the repository root or from an activated virtual environment with the release wheel installed. When you enter `configs/<name>.json`, Cardy uses the local file first, then checks the examples installed under `share/cardy/configs` in that environment. Use only trusted configs because they can select Python hooks.
 
 ```bash
 cardy

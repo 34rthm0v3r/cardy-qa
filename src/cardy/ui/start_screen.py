@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 import secrets
+import sysconfig
 from typing import Any, Literal
 
 from cardy.contracts.config import GameConfig
@@ -188,6 +189,16 @@ def _start_host_session(
     )
 
 
+def _load_host_config(path: str | Path) -> GameConfig:
+    """Prefer a local file, then the installed examples for configs/<name>.json."""
+    candidate = Path(path)
+    if candidate.parent == Path("configs") and candidate.suffix == ".json" and not candidate.exists():
+        installed = Path(sysconfig.get_path("data")) / "share" / "cardy" / candidate
+        if installed.is_file():
+            candidate = installed
+    return GameConfig.from_json_file(candidate)
+
+
 def host_game(
     config_path: str | Path,
     username: str,
@@ -209,7 +220,7 @@ def host_game(
     if not callable(engine_factory):
         raise StartScreenError("engine_factory must be callable.")
 
-    config = GameConfig.from_json_file(config_path)
+    config = _load_host_config(config_path)
     return _start_host_session(
         config=config,
         username=username,
@@ -276,7 +287,7 @@ def _prompt_config(
             output_fn("Error: Config file path cannot be empty.")
             continue
         try:
-            config = GameConfig.from_json_file(cleaned_path)
+            config = _load_host_config(cleaned_path)
         except (InvalidConfigError, OSError) as exc:
             output_fn(f"Error loading config: {exc}")
             continue
