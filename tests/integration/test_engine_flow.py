@@ -250,7 +250,7 @@ def _play_to_game_over(
 # --- tests -----------------------------------------------------------------------
 
 
-def test_host_join_start_play_to_win_with_sample_config(host_session: HostFn) -> None:
+def test_host_join_start_play_to_win_with_sample_config(host_session: HostFn, engine_functions: str) -> None:
     session = host_session(SAMPLE_CONFIG_PATH)
     hana = session.host.client
     omar = session.join("Omar")
@@ -292,7 +292,7 @@ def test_host_join_start_play_to_win_with_sample_config(host_session: HostFn) ->
     # Play on: the host moves first, so the host empties their hand first.
     game_over = _play_to_game_over(clients, states)
     assert game_over[hana] == game_over[omar]
-    assert game_over[hana] == {
+    expected = {
         "phase": "FINISHED",
         "reason": "empty_hand",
         "winner_id": hana.player_id,
@@ -300,6 +300,14 @@ def test_host_join_start_play_to_win_with_sample_config(host_session: HostFn) ->
     }
 
     final = session.engine.get_state()
+    if engine_functions == "real":
+        expected["last_action"] = {
+            "player_id": hana.player_id,
+            "username": "Hana",
+            "action_type": "play",
+            "cards": [{"card_id": final.table.top_card.card_id}],
+        }
+    assert game_over[hana] == expected
     assert final.phase is GamePhase.FINISHED
     assert final.winner_id == hana.player_id
     assert final.active_player_id is None

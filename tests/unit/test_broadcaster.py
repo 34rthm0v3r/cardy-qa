@@ -408,6 +408,12 @@ def test_winning_move_broadcasts_game_over_to_all_joined_clients() -> None:
                 "reason": "empty_hand",
                 "winner_id": "player-1",
                 "winner_username": "Alice",
+                "last_action": {
+                    "player_id": "player-1",
+                    "username": "Alice",
+                    "action_type": "play",
+                    "cards": [{"card_id": "last-card"}],
+                },
             }
             assert go1 == expected
             assert go2 == expected

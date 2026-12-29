@@ -21,6 +21,9 @@ class MessageType(str, Enum):
     ``"last_action"`` (``null`` or ``{"player_id", "username", "action_type",
     "cards": [card dicts]}``) and per-player ``"has_passed"`` (bool).
 
+    ``GAME_OVER`` may include the same public ``last_action`` for a terminal
+    play. Older servers and disconnect endings omit it.
+
     ``PLAY_CARD`` is deprecated in favour of ``ACTION`` but still accepted.
     """
 

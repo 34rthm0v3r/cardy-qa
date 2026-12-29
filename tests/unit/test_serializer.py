@@ -266,6 +266,12 @@ def test_serialize_game_over_resolves_winner_username_and_json_roundtrip() -> No
         "reason": "empty_hand",
         "winner_id": "p1",
         "winner_username": "Alice",
+        "last_action": {
+            "player_id": "p1",
+            "username": "Alice",
+            "action_type": "play",
+            "cards": [{"card_id": "winning-card"}],
+        },
     }
     assert json.loads(json.dumps(payload)) == payload
 
@@ -456,3 +462,15 @@ def test_payload_never_leaks_hidden_state() -> None:
         "b-2",
     ):
         assert forbidden not in text
+
+
+def test_only_play_endings_include_the_final_action() -> None:
+    state = FakeGameState(
+        phase=GamePhase.FINISHED, players=(), table=FakeTable(),
+        active_player_id=None, winner_id=None,
+        last_action=LastAction("p1", "Alice", ACTION_PLAY, (FakeCard("a1"),)),
+    )
+    limit = EngineResult(state, game_over=True, reason="max_turns")
+    assert serialize_game_over(limit)["last_action"]["cards"] == [{"card_id": "a1"}]
+    forfeit = EngineResult(state, game_over=True, reason="insufficient_players")
+    assert "last_action" not in serialize_game_over(forfeit)

@@ -396,6 +396,12 @@ def test_winning_play_card_triggers_game_over_and_rejects_further_plays() -> Non
                 "reason": "empty_hand",
                 "winner_id": "player-1",
                 "winner_username": "Alice",
+                "last_action": {
+                    "player_id": "player-1",
+                    "username": "Alice",
+                    "action_type": "play",
+                    "cards": [{"card_id": "last-card"}],
+                },
             }
             assert go1 == expected_go
             assert go2 == expected_go
