@@ -20,12 +20,18 @@ from typing import Any
 
 from cardy.contracts.engine import ACTION_PASS, ACTION_PLAY, CUSTOM_STATE_PASSED_PLAYERS, GameAction
 from cardy.contracts.errors import InvalidActionError, InvalidCardError
+from cardy.contracts.view import TurnView
 from cardy.engine import rules
 from cardy.engine.model import GameState, clear_table, with_custom_state
 
 RANKS = ("3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A")
 SPECIAL_RANK = "2"
 CUSTOM_STATE_LAST_PLAY_PLAYER = "last_play_player_id"
+
+
+def turn_view(state: GameState) -> TurnView:
+    actions = (ACTION_PLAY, ACTION_PASS) if state.table.top_card else (ACTION_PLAY,)
+    return TurnView(actions, player_tags={pid: ("PASSED",) for pid in _passed(state)})
 
 
 def rank_value(card: Any) -> int:
@@ -206,5 +212,6 @@ __all__ = [
     "next_turn",
     "on_player_removed",
     "rank_value",
+    "turn_view",
     "validate_action",
 ]

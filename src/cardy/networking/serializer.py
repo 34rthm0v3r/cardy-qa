@@ -88,7 +88,11 @@ def serialize_state_for_player(
     top_card_obj = state.table.top_card
     top_card = serialize_card(top_card_obj) if top_card_obj is not None else None
 
-    passed_ids = _passed_player_ids(state)
+    view = getattr(state, "turn_view", None)
+    # Preserve the v2 pass flag for old clients and engines.
+    passed_ids = _passed_player_ids(state) if view is None else {
+        pid for pid, tags in view.player_tags.items() if "PASSED" in tags
+    }
 
     payload: dict[str, Any] = {
         "phase": phase_value,
@@ -116,6 +120,12 @@ def serialize_state_for_player(
         },
         "last_action": serialize_last_action(getattr(state, "last_action", None)),
     }
+    if view is not None:
+        if viewer.player_id == state.active_player_id:
+            payload["available_actions"] = list(view.available_actions)
+        payload["public_state"] = dict(view.public_state)
+        for player in payload["players"]:
+            player["tags"] = list(view.player_tags.get(player["player_id"], ()))
     return _ensure_json_serializable(payload)
 
 

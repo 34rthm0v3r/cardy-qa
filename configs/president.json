@@ -217,6 +217,7 @@
       "suit": "spades"
     }
   ],
+  "turn_view": "cardy.games.president:turn_view",
   "hooks": {
     "validate_action": "cardy.games.president:validate_action",
     "apply_action": "cardy.games.president:apply_action",

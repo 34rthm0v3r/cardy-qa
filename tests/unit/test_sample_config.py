@@ -21,6 +21,7 @@ def test_sample_config_loads_and_validates() -> None:
         end_condition="empty_hand",
         max_turns=None,
         shuffle_seed=None,
+        turn_view="cardy.engine.default_hooks:turn_view",
     )
 
 

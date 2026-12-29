@@ -79,17 +79,24 @@ def extract_hand_card_ids(state_payload: Mapping[str, Any]) -> list[str]:
 def format_card_label(card: Any) -> str:
     """Return a short label for a card payload.
 
-    Cards with string ``rank`` and ``suit`` give e.g. ``10S``; otherwise the
-    ``card_id`` is used (a bare string card is returned as is).
+    Prefer a deck label. Keep legacy playing-card labels and support a
+    single text attribute on other decks. Retain IDs for ambiguous data.
     """
     if isinstance(card, str):
         return card
     if not isinstance(card, Mapping):
         return "(empty)"
+    label = card.get("label")
+    if isinstance(label, str) and label.strip():
+        return label.strip()
     rank = card.get("rank")
     suit = card.get("suit")
     if isinstance(rank, str) and rank and isinstance(suit, str) and suit:
         return f"{rank}{suit[0].upper()}"
+    if "rank" not in card and "suit" not in card:
+        values = [v for k, v in card.items() if k != "card_id"]
+        if len(values) == 1 and isinstance(values[0], str) and values[0].strip():
+            return values[0].strip()
     card_id = card.get("card_id")
     if isinstance(card_id, str) and card_id:
         return card_id
@@ -334,12 +341,15 @@ def format_table_screen(
                 or (active_player_id is not None and opp_id == active_player_id)
             )
             active_marker = " [ACTIVE]" if is_opp_active else ""
-            passed_marker = " [PASSED]" if opp.get("has_passed") is True else ""
+            tags = opp.get("tags")
+            if not isinstance(tags, list):
+                tags = ["PASSED"] if opp.get("has_passed") is True else []
+            markers = "".join(f" [{tag}]" for tag in tags if isinstance(tag, str))
             if opp_name != opp_id:
                 label = f"{opp_name} ({opp_id})"
             else:
                 label = opp_id
-            opponent_lines.append(f"  - {label}: {card_count} card(s){active_marker}{passed_marker}")
+            opponent_lines.append(f"  - {label}: {card_count} card(s){active_marker}{markers}")
 
     hand_card_ids = extract_hand_card_ids(payload)
     hand_lines: list[str] = []
@@ -356,12 +366,18 @@ def format_table_screen(
         else local_username
     )
 
+    public = payload.get("public_state")
+    public_lines = []
+    if isinstance(public, Mapping):
+        public_lines = [f"{key}: {value}" for key, value in public.items() if isinstance(value, str)]
+
     lines = [
         "==================== TABLE ====================",
         f"Player: {player_header} | Phase: {phase}",
         turn_line,
         format_last_action_line(payload.get("last_action"), player_names),
         f"Table Pile: {table_count} card(s) | Top Card: {top_card_label}",
+        *public_lines,
         "Opponents:",
         *opponent_lines,
         f"Your Hand ({len(hand_card_ids)}):",

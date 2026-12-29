@@ -28,6 +28,15 @@ _QUIT_COMMANDS = frozenset({"q", "quit"})
 _PASS_COMMAND = "pass"
 
 
+def _turn_prompt(commands: list[str], count: int) -> str:
+    if count:
+        start = f"Select a card to play (1-{count}, label or card_id), "
+    else:
+        start = "No playable cards. "
+    choices = [repr(name) for name in commands] + ["'q' to quit"]
+    return start + ", ".join(choices) + ": "
+
+
 def _validate_receive_timeout(receive_timeout: Any) -> float:
     if (
         isinstance(receive_timeout, bool)
@@ -243,15 +252,15 @@ class TableEventController:
         hand_card_ids = extract_hand_card_ids(self._current_state)
         hand_labels = extract_hand_labels(self._current_state)
 
-        while True:
-            if hand_card_ids:
-                prompt = (
-                    f"Select a card to play (1-{len(hand_card_ids)}, label or card_id), "
-                    "'pass', or 'q' to quit: "
-                )
-            else:
-                prompt = "No cards in hand (enter 'pass' or 'q' to quit): "
+        allowed = self._current_state.get("available_actions")
+        if not isinstance(allowed, list):
+            allowed = ["play", _PASS_COMMAND]  # Older servers.
+        if "play" not in allowed:
+            hand_card_ids, hand_labels = [], []
+        commands = [name for name in allowed if isinstance(name, str) and name != "play"]
+        prompt = _turn_prompt(commands, len(hand_card_ids))
 
+        while True:
             try:
                 raw_choice = self._input_fn(prompt)
             except KeyboardInterrupt:
@@ -296,11 +305,9 @@ class TableEventController:
             if state_updated:
                 return None
 
-            is_pass = cleaned.lower() == _PASS_COMMAND
-            selected_card_id = (
-                None if is_pass else resolve_card_selection(raw_choice, hand_card_ids, hand_labels)
-            )
-            if not is_pass and selected_card_id is None:
+            command = _PASS_COMMAND if cleaned.lower() == _PASS_COMMAND else cleaned
+            selected_card_id = resolve_card_selection(raw_choice, hand_card_ids, hand_labels)
+            if command not in commands and selected_card_id is None:
                 if is_ambiguous_card_label(cleaned, hand_labels):
                     self._output_fn(
                         f"Card label {cleaned!r} is ambiguous (more than one "
@@ -310,20 +317,22 @@ class TableEventController:
                 elif hand_card_ids:
                     self._output_fn(
                         f"Invalid card selection {cleaned!r}. "
-                        f"Enter 1-{len(hand_card_ids)}, a card label, a valid card_id, 'pass', "
-                        "or 'q' to quit."
+                        "Use a listed action, number, label or card_id."
                     )
                 else:
                     self._output_fn(
                         "Invalid selection — no playable cards in hand. "
-                        "Enter 'pass' or 'q' to quit."
+                        "Use a listed action or 'q' to quit."
                     )
                 continue
 
             try:
-                if selected_card_id is None:
+                if command == _PASS_COMMAND and command in commands:
                     self._client.send_pass()
+                elif command in commands:
+                    self._client.send_action(command)
                 else:
+                    assert selected_card_id is not None
                     self._client.send_play([selected_card_id])
             except ConnectionClosedError:
                 closed_outcome, state_updated = self._consume_drained_messages(

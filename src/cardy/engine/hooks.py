@@ -6,6 +6,7 @@ The hook signatures are defined in ``cardy.contracts.hooks``.
 from __future__ import annotations
 
 import importlib
+from functools import lru_cache
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
@@ -68,6 +69,12 @@ def _resolve(hook_name: str, spec: str) -> Callable[..., Any]:
     return target
 
 
+@lru_cache(maxsize=64)
+def load_turn_view(spec: str) -> Callable[..., Any]:
+    """Resolve a trusted projection independently of the five rules callbacks."""
+    return _resolve("turn_view", spec)
+
+
 def load_hooks(config: GameConfig) -> HookSet:
     """Build the hook set for *config* (#71).
 
@@ -76,6 +83,8 @@ def load_hooks(config: GameConfig) -> HookSet:
     path is malformed, the module or attribute is missing, or the target is
     not callable.
     """
+    if config.turn_view:
+        load_turn_view(config.turn_view)
     hooks = DEFAULT_HOOKS
     for name, spec in (config.hooks or {}).items():
         hooks = replace(hooks, **{name: _resolve(name, spec)})

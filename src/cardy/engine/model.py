@@ -26,8 +26,11 @@ from typing import Any
 from types import MappingProxyType
 
 from cardy.contracts.config import GameConfig
-from cardy.contracts.engine import GamePhase, LastAction, freeze_custom_state
-from cardy.contracts.errors import PlayerNotFoundError
+from cardy.contracts.engine import (
+    ACTION_PASS, ACTION_PLAY, GamePhase, LastAction, freeze_custom_state,
+)
+from cardy.contracts.errors import InvalidConfigError, PlayerNotFoundError
+from cardy.contracts.view import TurnView
 
 _UNSET: Any = object()
 _NON_SEQUENCE_CONTAINERS = (str, bytes, bytearray, memoryview, Mapping, AbstractSet)
@@ -197,6 +200,21 @@ class GameState:
         default_factory=lambda: freeze_custom_state({}), hash=False
     )
     last_action: LastAction | None = None
+
+    @property
+    def turn_view(self) -> TurnView | None:
+        """Derive each view from the live snapshot, including after removals."""
+        if self.phase != GamePhase.PLAYING or self.config.turn_view is None:
+            return None
+        from cardy.engine.hooks import load_turn_view
+
+        view = load_turn_view(self.config.turn_view)(self)
+        if not isinstance(view, TurnView):
+            raise InvalidConfigError("turn_view must return a TurnView.")
+        if any(a not in (ACTION_PLAY, ACTION_PASS) for a in view.available_actions):
+            if not {"validate_action", "apply_action"} <= (self.config.hooks or {}).keys():
+                raise InvalidConfigError("Extra verbs require validate_action and apply_action.")
+        return view
 
     def __reduce__(self) -> tuple[Any, ...]:
         # mappingproxy cannot be pickled or deep-copied; rebuild custom_state

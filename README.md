@@ -218,3 +218,23 @@ pytest
 ## License
 
 This project is licensed under the **MIT License** — Copyright (c) 2026 Technion Research & Development Foundation (TRDF). See [LICENSE](LICENSE) for details.
+
+### Experimental turn view
+
+This branch proposes one optional JSON field, `turn_view`, with the same
+`module.path:callable` syntax as a rule hook. Newer example configs use this
+field and require the matching host. Older configs continue to work unchanged.
+
+The host calls the function with an immutable state. Return a
+`cardy.contracts.view.TurnView` with the active player's tuple of action names,
+optional public text fields and optional tuples of tags keyed by player ID.
+Keep this function deterministic. It can run more than once per turn. Only
+publish information intended for every player in the public fields and tags.
+
+The server checks whose turn it is and the current action list. Extra verbs
+also require game-specific validation and application hooks. The validator
+checks the entire extra payload, including any choice values. Extra verbs run
+the normal turn hook and do not increment the played-card counter. Use
+`send_action(name, payload)` for parameters. The console offers simple commands
+and accepts a deck's `label` attribute. A pending-choice UI is outside this
+prototype. See `tests/integration/test_turn_view.py` for a two-client example.

@@ -43,6 +43,7 @@ _KNOWN_FIELDS = frozenset(
         "shuffle_seed",
         "deck",
         "hooks",
+        "turn_view",
     )
 )
 
@@ -150,7 +151,8 @@ class GameConfig:
     blank cards. ``hooks`` optionally maps a hook name from ``HOOK_NAMES`` to
     a ``"module.path:callable"`` string, e.g.
     ``{"validate_action": "cardy.games.president:validate_action"}``.
-    Only the string syntax is checked here.
+    The optional `turn_view` callback describes permitted verbs and public
+    information for a state. Only the string syntax is checked here.
     """
 
     deck_size: int
@@ -163,6 +165,7 @@ class GameConfig:
     shuffle_seed: int | None = None
     deck: tuple[Mapping[str, str], ...] | None = field(default=None, hash=False)
     hooks: Mapping[str, str] | None = field(default=None, hash=False)
+    turn_view: str | None = None
 
     def __reduce__(self) -> tuple[Any, ...]:
         # mappingproxy cannot be pickled or deep-copied; rebuild from plain containers.
@@ -226,6 +229,11 @@ class GameConfig:
         object.__setattr__(self, "deck", _normalize_deck(self.deck))
         object.__setattr__(self, "hooks", _normalize_hooks(self.hooks))
 
+        if self.turn_view is not None and (
+            not isinstance(self.turn_view, str) or not _HOOK_PATH_RE.fullmatch(self.turn_view)
+        ):
+            raise InvalidConfigError("turn_view must be a module.path:callable string.")
+
         if self.deck is not None and len(self.deck) != self.deck_size:
             raise InvalidConfigError(
                 f"Config field 'deck_size' ({self.deck_size}) must equal the number "
@@ -264,6 +272,7 @@ class GameConfig:
             shuffle_seed=data.get("shuffle_seed"),
             deck=data.get("deck"),
             hooks=data.get("hooks"),
+            turn_view=data.get("turn_view"),
         )
 
     @classmethod
@@ -306,6 +315,8 @@ class GameConfig:
             data["deck"] = [dict(card) for card in self.deck]
         if self.hooks is not None:
             data["hooks"] = dict(self.hooks)
+        if self.turn_view is not None:
+            data["turn_view"] = self.turn_view
         return data
 
 

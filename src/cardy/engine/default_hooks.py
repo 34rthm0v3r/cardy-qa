@@ -7,10 +7,16 @@ exactly that behaviour, so a config without ``hooks`` plays like Sprint 1.
 
 from __future__ import annotations
 
-from cardy.contracts.engine import ACTION_PASS, GameAction
+from cardy.contracts.engine import ACTION_PASS, ACTION_PLAY, GameAction
+from cardy.contracts.view import TurnView
 from cardy.contracts.errors import InvalidActionError
 from cardy.engine import rules
 from cardy.engine.model import GameState
+
+
+def turn_view(state: GameState) -> TurnView:
+    """The default game supports single-card plays only."""
+    return TurnView((ACTION_PLAY,))
 
 
 def validate_action(state: GameState, action: GameAction) -> None:
@@ -47,4 +53,4 @@ def on_player_removed(before: GameState, after: GameState, player_id: str) -> Ga
     return after
 
 
-__all__ = ["apply_action", "check_end", "next_turn", "on_player_removed", "validate_action"]
+__all__ = ["apply_action", "check_end", "next_turn", "on_player_removed", "turn_view", "validate_action"]

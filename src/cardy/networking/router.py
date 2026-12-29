@@ -313,11 +313,14 @@ class GameSessionRouter:
 
         payload = wire_msg.payload
         action_type = payload.get("action_type")
-        if action_type not in (ACTION_PLAY, ACTION_PASS):
+        extension = action_type not in (ACTION_PLAY, ACTION_PASS)
+        if not isinstance(action_type, str) or not action_type.strip() or (
+            extension and not self._lobby.config.turn_view
+        ):
             self._notify_error(
                 conn,
                 "INVALID_ACTION",
-                "ACTION payload field 'action_type' must be 'play' or 'pass'.",
+                "Missing or unregistered action type.",
             )
             return
 
@@ -349,6 +352,9 @@ class GameSessionRouter:
                 )
                 return
             inner = {"card_ids": list(card_ids)}
+        elif extension:
+            inner = dict(raw_inner)
+            inner.pop("player_id", None)
 
         # Never trust any client-supplied player_id; bind to authenticated connection identity.
         action = GameAction(player_id=conn.player_id, action_type=action_type, payload=inner)
