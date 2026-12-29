@@ -11,9 +11,7 @@ Each test runs twice (see the ``engine_functions`` fixture):
 - ``reference``: ``cardy.engine.setup`` / ``rules`` are replaced by the
   test-only ``FakeEngineFunctions``. This always runs and proves the adapter,
   the networking layer and these tests work together.
-- ``real``: the real ``setup`` / ``rules`` functions are used. While they are
-  still Day-1 stubs (``NotImplementedError``) this variant is skipped; it
-  starts running by itself as soon as the real functions are implemented.
+- ``real``: always run the production setup and rules.
 
 Run only these tests with::
 
@@ -23,7 +21,6 @@ Run only these tests with::
 from __future__ import annotations
 
 import json
-import random
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -31,9 +28,7 @@ from typing import Any
 
 import pytest
 
-from cardy.contracts.config import GameConfig
 from cardy.contracts.engine import GamePhase
-from cardy.engine import rules, setup
 from cardy.engine.adapter import EngineAdapter, make_engine
 from cardy.networking import CardyClient
 from cardy.networking.shutdown import ShutdownMode
@@ -46,32 +41,10 @@ SAMPLE_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs" / "sample.j
 _TIMEOUT = 5.0
 
 
-def _skip_while_engine_is_stubbed() -> None:
-    """Skip the calling test only if a real engine function is still a stub.
-
-    Calls every real engine function once. Only ``NotImplementedError`` leads
-    to a skip; any other error is a real bug and is allowed to fail the test.
-    """
-    config = GameConfig(deck_size=8, initial_hand_size=2, min_players=2, max_players=3)
-    probe_players = [("probe-a", "A"), ("probe-b", "B"), ("probe-c", "C")]
-    try:
-        state = setup.start_game(setup.create_game(config), probe_players, random.Random(0))
-        active_id = state.active_player_id
-        active = next(p for p in state.players if p.player_id == active_id)
-        rules.play_card(state, active.player_id, active.hand.cards[0].card_id)
-        rules.next_turn(state)
-        rules.check_end(state)
-        rules.remove_player(state, active.player_id)
-    except NotImplementedError as exc:
-        pytest.skip(f"Real engine functions are still stubs: {exc}")
-
-
 @pytest.fixture(params=["reference", "real"], autouse=True)
 def engine_functions(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
     if request.param == "reference":
         FakeEngineFunctions().install(monkeypatch)
-    else:
-        _skip_while_engine_is_stubbed()
     return str(request.param)
 
 

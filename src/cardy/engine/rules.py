@@ -239,8 +239,7 @@ def check_end(state: GameState) -> GameState:
     3. ``config.max_turns`` is not ``None`` and ``turn_number >= max_turns``
        -> ``end_reason = "max_turns"``; ``winner_id`` = the player holding the
        fewest cards, or ``None`` (a draw) if two or more players tie for the
-       fewest. This rule is a Day-1 default; Itamar may change it before
-       implementing it, and must then update this docstring.
+       fewest.
 
     A finished state always has ``phase = FINISHED`` and
     ``active_player_id = None``, and keeps all current players (including the

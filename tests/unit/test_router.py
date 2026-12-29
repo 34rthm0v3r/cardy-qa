@@ -22,7 +22,7 @@ from cardy.contracts.engine import (
 from cardy.networking.client import CardyClient, ClientError
 from cardy.networking.lobby import LobbyManager
 from cardy.networking.router import GameSessionRouter
-from cardy.networking.server import CardyServer, ClientConnection
+from cardy.networking.server import CardyServer
 from cardy.protocol.framing import FrameReader, send_message
 from cardy.protocol.messages import MessageType, make_message
 from tests.doubles.fake_engine import FakeGameEngine

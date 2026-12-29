@@ -31,8 +31,7 @@ class PlayCardAction:
 ACTION_PLAY = "play"
 ACTION_PASS = "pass"
 
-# Proposal: key of ``custom_state`` holding a sequence of passed player ids.
-# This is the public sub-round state contract; to be agreed with other teams.
+# Sprint 2 compatibility key for players sitting out this sub-round.
 CUSTOM_STATE_PASSED_PLAYERS = "passed_player_ids"
 
 

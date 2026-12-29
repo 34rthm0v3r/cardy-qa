@@ -566,7 +566,7 @@ def test_start_host_session_connects_host_before_on_server_started_preventing_lo
     )
     config = GameConfig.from_json_file(cfg_path)
 
-    for attempt in range(3):
+    def run_trial(attempt: int) -> None:
         joined_results: list[StartScreenResult] = []
         join_errors: list[ClientError] = []
         unexpected_errors: list[BaseException] = []
@@ -602,6 +602,7 @@ def test_start_host_session_connects_host_before_on_server_started_preventing_lo
                 t.start()
             for t in threads:
                 t.join(timeout=5.0)
+                assert not t.is_alive()
 
         host_res: StartScreenResult | None = None
         try:
@@ -632,3 +633,6 @@ def test_start_host_session_connects_host_before_on_server_started_preventing_lo
                 host_res.client.close()
                 if host_res.server is not None and host_res.server.is_running:
                     host_res.server.stop()
+
+    for attempt in range(3):
+        run_trial(attempt)

@@ -1,17 +1,15 @@
-"""Pin the agreed Day-1 engine function signatures (cardy.engine.setup / rules).
-
-These tests check names and parameters only, so they stay valid after the
-stub bodies are replaced by real code.
-"""
+"""Public signatures and behavior of the engine entry points."""
 
 from __future__ import annotations
 
 import inspect
+import random
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 
+from cardy.contracts.config import GameConfig
 from cardy.engine import rules, setup
 
 
@@ -37,16 +35,20 @@ def test_start_game_rng_is_optional() -> None:
     assert rng_param.default is None
 
 
-@pytest.mark.parametrize(
-    "func",
-    [
-        setup.create_game,
-        setup.start_game,
-        rules.play_card,
-        rules.next_turn,
-        rules.check_end,
-        rules.remove_player,
-    ],
-)
-def test_engine_functions_document_their_contract(func: Callable[..., Any]) -> None:
-    assert func.__doc__ and len(func.__doc__.strip()) > 40
+@pytest.mark.parametrize("count", [2, 3, 4])
+@pytest.mark.parametrize("seed", [0, 42])
+def test_deal_and_first_move_conserve_every_card(count: int, seed: int) -> None:
+    config = GameConfig(deck_size=17, initial_hand_size=3, min_players=2, max_players=4)
+    initial = setup.create_game(config)
+    players = [(str(i), f"Player {i}") for i in range(count)]
+    dealt = setup.start_game(initial, players, random.Random(seed))
+    card = dealt.players[0].hand.cards[0]
+    played = rules.play_card(dealt, players[0][0], card.card_id)
+
+    assert dealt.table.cards == ()
+    assert played.table.cards == (card,)
+    assert played.active_player_id == players[1][0]
+    hands = [c for player in played.players for c in player.hand.cards]
+    all_cards = hands + list(played.deck.cards) + list(played.table.cards)
+    assert len(all_cards) == config.deck_size
+    assert set(all_cards) == set(initial.deck.cards)
