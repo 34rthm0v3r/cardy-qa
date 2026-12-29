@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import socket
-import struct
-import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -16,6 +14,7 @@ import pytest
 from cardy.networking.server import CardyServer, ClientConnection
 from cardy.protocol.framing import FrameReader, send_message
 from cardy.protocol.messages import MessageType, WireMessage, make_message
+from tests.tcp_helpers import enable_reset_on_close
 
 
 @contextmanager
@@ -44,12 +43,6 @@ def wait_until(predicate: Any, timeout: float = 3.0, interval: float = 0.01) -> 
             return True
         time.sleep(interval)
     return bool(predicate())
-
-
-def _enable_rst_linger(sock: socket.socket) -> None:
-    """Configure SO_LINGER(1, 0) so closing *sock* sends an immediate TCP RST."""
-    fmt = "HH" if sys.platform == "win32" else "ii"
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack(fmt, 1, 0))
 
 
 class _SendFailingSocket:
@@ -100,7 +93,7 @@ def test_abrupt_so_linger_rst_drop_detected_without_crashing_server() -> None:
             assert server.connection_count == 2
 
             # Trigger an immediate TCP RST (WinError 10054 / ConnectionResetError)
-            _enable_rst_linger(s_drop)
+            enable_reset_on_close(s_drop)
             s_drop.close()
 
             assert wait_until(lambda: len(disconnected) == 1)
@@ -340,7 +333,7 @@ def test_faulty_on_disconnect_callback_never_crashes_server_or_accept_loop() -> 
             r_drop = FrameReader()
             send_message(s_drop, make_message(MessageType.JOIN, {"username": "Dropper"}))
             assert r_drop.recv_message(s_drop)["type"] == "WELCOME"
-            _enable_rst_linger(s_drop)
+            enable_reset_on_close(s_drop)
             s_drop.close()
 
             assert wait_until(lambda: len(calls) == 1)
@@ -436,7 +429,7 @@ def test_multiple_simultaneous_abrupt_drops_fire_disconnect_once_each() -> None:
                 try:
                     barrier.wait(timeout=3.0)
                     if idx % 3 == 0:
-                        _enable_rst_linger(sock)
+                        enable_reset_on_close(sock)
                         sock.close()
                     elif idx % 3 == 1:
                         sock.sendall(b'{"type":"PLAY_')

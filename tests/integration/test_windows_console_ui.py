@@ -20,6 +20,7 @@ from cardy.contracts.errors import InvalidCardError
 from cardy.networking.shutdown import ShutdownMode
 from cardy.ui.app import ConsoleAppResult, run_app
 from tests.doubles.fake_engine import FakeGameEngine
+from tests.tcp_helpers import drop_transport
 
 _JOIN_PORT_RE = re.compile(r"join address:\s*[^:\s]+:(\d+)")
 
@@ -765,8 +766,7 @@ def test_app_active_player_at_prompt_receives_forfeit_game_over_when_opponent_dr
                 assert lobby_res.started is True
                 assert host_at_card_prompt.wait(timeout=5.0)
                 # Abruptly close Bob's underlying TCP socket while Alice is at input_fn
-                if join_res.client._sock is not None:
-                    join_res.client._sock.close()
+                drop_transport(join_res.client)
             finally:
                 join_res.client.close()
         except BaseException as exc:  # pragma: no cover - surfaced below

@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import json
 import socket
-import struct
-import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -38,6 +36,7 @@ from tests.doubles.fake_engine import (
     FakePlayer,
     FakeTable,
 )
+from tests.tcp_helpers import ResetClient, enable_reset_on_close
 
 
 @contextmanager
@@ -56,12 +55,6 @@ def raw_tcp_client(
             sock.close()
         except OSError:
             pass
-
-
-def _enable_rst_linger(sock: socket.socket) -> None:
-    """Configure SO_LINGER(1, 0) so closing *sock* sends an immediate TCP RST."""
-    fmt = "HH" if sys.platform == "win32" else "ii"
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack(fmt, 1, 0))
 
 
 def wait_until(predicate: Any, timeout: float = 3.0, interval: float = 0.01) -> bool:
@@ -235,7 +228,7 @@ def test_lobby_disconnect_direct_removes_player_promotes_host_and_broadcasts() -
                     assert r3.recv_message(s3)["type"] == "LOBBY_UPDATE"
 
                     # Non-host Carol drops abruptly -> Alice remains host, Bob & Alice get LOBBY_UPDATE
-                    _enable_rst_linger(s3)
+                    enable_reset_on_close(s3)
                     s3.close()
 
                     assert wait_until(lambda: lobby.player_count == 2)
@@ -256,7 +249,7 @@ def test_lobby_disconnect_direct_removes_player_promotes_host_and_broadcasts() -
                     assert msg_s2 == {"type": "LOBBY_UPDATE", "payload": expected_after_carol}
 
                     # Host Alice drops -> Bob promoted in LobbyManager AND CardyServer
-                    _enable_rst_linger(s1)
+                    enable_reset_on_close(s1)
                     s1.close()
 
                     assert wait_until(lambda: lobby.player_count == 1)
@@ -320,14 +313,13 @@ def test_midgame_active_player_disconnect_advances_turn_and_continues_play() -> 
     )
 
     with server:
-        with CardyClient() as c1, CardyClient() as c2, CardyClient() as c3:
+        with ResetClient() as c1, CardyClient() as c2, CardyClient() as c3:
             c1.connect(server.host, server.port, "Alice")
             c2.connect(server.host, server.port, "Bob")
             c3.connect(server.host, server.port, "Carol")
             _recv_until_type(c1, MessageType.LOBBY_UPDATE)
             _recv_until_type(c2, MessageType.LOBBY_UPDATE)
             _recv_until_type(c3, MessageType.LOBBY_UPDATE)
-            c1.poll_messages()
             c2.poll_messages()
             c3.poll_messages()
 
@@ -338,9 +330,7 @@ def test_midgame_active_player_disconnect_advances_turn_and_continues_play() -> 
             assert s1["active_player_id"] == "player-1"
 
             # Abruptly drop active player Alice (player-1) via TCP RST
-            assert c1._sock is not None
-            _enable_rst_linger(c1._sock)
-            c1._sock.close()
+            c1.reset_connection()
 
             assert wait_until(lambda: lobby.player_count == 2)
             assert lobby.get_player("player-1") is None
@@ -479,22 +469,19 @@ def test_midgame_disconnect_to_one_player_broadcasts_game_over_forfeit() -> None
     )
 
     with server:
-        with CardyClient() as c1, CardyClient() as c2:
+        with CardyClient() as c1, ResetClient() as c2:
             c1.connect(server.host, server.port, "Alice")
             c2.connect(server.host, server.port, "Bob")
             _recv_until_type(c1, MessageType.LOBBY_UPDATE)
             _recv_until_type(c2, MessageType.LOBBY_UPDATE)
             c1.poll_messages()
-            c2.poll_messages()
 
             c1.send_start_game()
             _recv_until_type(c1, MessageType.STATE_UPDATE)
             _recv_until_type(c2, MessageType.STATE_UPDATE)
 
             # Bob drops -> only Alice remains (< 2) -> forfeit GAME_OVER to Alice
-            assert c2._sock is not None
-            _enable_rst_linger(c2._sock)
-            c2._sock.close()
+            c2.reset_connection()
 
             go1 = _recv_until_type(c1, MessageType.GAME_OVER).payload
             assert go1 == {
@@ -757,7 +744,7 @@ def test_concurrent_midgame_disconnects_are_thread_safe_and_emit_game_over() -> 
     )
 
     with server:
-        with CardyClient() as c1, CardyClient() as c2, CardyClient() as c3:
+        with CardyClient() as c1, ResetClient() as c2, ResetClient() as c3:
             c1.connect(server.host, server.port, "Alice")
             c2.connect(server.host, server.port, "Bob")
             c3.connect(server.host, server.port, "Carol")
@@ -774,12 +761,10 @@ def test_concurrent_midgame_disconnects_are_thread_safe_and_emit_game_over() -> 
             barrier = threading.Barrier(2)
             errors: list[BaseException] = []
 
-            def _drop(client: CardyClient) -> None:
+            def _drop(client: ResetClient) -> None:
                 try:
                     barrier.wait(timeout=3.0)
-                    assert client._sock is not None
-                    _enable_rst_linger(client._sock)
-                    client._sock.close()
+                    client.reset_connection()
                 except BaseException as exc:  # pragma: no cover - diagnostic capture
                     errors.append(exc)
 

@@ -21,6 +21,7 @@ from cardy.networking.router import GameSessionRouter
 from cardy.networking.server import CardyServer, ClientConnection
 from cardy.protocol.framing import FrameReader
 from cardy.protocol.messages import MessageType, WireMessage
+from tests.tcp_helpers import wait_for_lobby
 from tests.doubles.fake_engine import (
     FakeCard,
     FakeGameEngine,
@@ -188,17 +189,15 @@ def test_attach_to_router_preserves_existing_error_notifier_unless_specified() -
             assert wait_until(lambda: len(captured) == 1)
             assert captured[0] == ("player-1", "NOT_ENOUGH_PLAYERS", captured[0][2])
 
-    # Now attach with an explicit error_responder override
-    override_captured: list[str] = []
-    broadcaster.attach_to_router(
-        router,
-        error_responder=lambda _conn, code, _msg: override_captured.append(code),
-    )
-    with server:
-        with CardyClient() as c1:
-            c1.connect(server.host, server.port, "Alice2")
+            # Reuse the same lobby. Stopping a server is not a lobby reset.
+            override_captured: list[str] = []
+            broadcaster.attach_to_router(
+                router,
+                error_responder=lambda _conn, code, _msg: override_captured.append(code),
+            )
             c1.send_start_game()
             assert wait_until(lambda: override_captured == ["NOT_ENOUGH_PLAYERS"])
+            assert len(captured) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -589,10 +588,8 @@ def test_concurrent_broadcasts_are_thread_safe_and_consistent() -> None:
         with CardyClient() as c1, CardyClient() as c2:
             c1.connect(server.host, server.port, "Alice")
             c2.connect(server.host, server.port, "Bob")
-            _recv_until_type(c1, MessageType.LOBBY_UPDATE)
-            _recv_until_type(c2, MessageType.LOBBY_UPDATE)
-            c1.poll_messages()
-            c2.poll_messages()
+            wait_for_lobby(c1, 2)
+            wait_for_lobby(c2, 2)
 
             state = engine.start_game([("player-1", "Alice"), ("player-2", "Bob")])
             num_workers = 6

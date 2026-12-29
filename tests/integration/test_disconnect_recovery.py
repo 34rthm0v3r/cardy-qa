@@ -14,8 +14,6 @@ from __future__ import annotations
 
 import json
 import socket
-import struct
-import sys
 import threading
 import time
 from collections.abc import Callable
@@ -39,6 +37,7 @@ from cardy.networking import (
 from cardy.protocol.framing import FrameReader, send_message
 from cardy.protocol.messages import MessageType, WireMessage, make_message
 from tests.doubles.fake_engine import FakeGameEngine
+from tests.tcp_helpers import ResetClient, wait_for_lobby
 
 
 def _wait_until(
@@ -80,12 +79,6 @@ def _wait_for_eof(client: CardyClient, timeout: float = 3.0) -> None:
     raise AssertionError(
         f"Client {client.player_id!r} did not reach clean EOF within {timeout}s."
     )
-
-
-def _enable_rst_linger(sock: socket.socket) -> None:
-    """Configure SO_LINGER(1, 0) so closing *sock* emits an immediate TCP RST."""
-    fmt = "HH" if sys.platform == "win32" else "ii"
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack(fmt, 1, 0))
 
 
 def _active_cardy_threads() -> list[threading.Thread]:
@@ -258,7 +251,7 @@ def test_abrupt_so_linger_lobby_drop_promotes_host_and_keeps_server_alive() -> N
     assert isinstance(router.game_over_coordinator, GameOverCoordinator)
 
     with server:
-        with CardyClient() as c1, CardyClient() as c2, CardyClient() as c3:
+        with ResetClient() as c1, CardyClient() as c2, CardyClient() as c3:
             c1.connect(server.host, server.port, "Alice")
             c2.connect(server.host, server.port, "Bob")
             c3.connect(server.host, server.port, "Carol")
@@ -266,15 +259,11 @@ def test_abrupt_so_linger_lobby_drop_promotes_host_and_keeps_server_alive() -> N
             assert c2.is_host is False
             assert c3.is_host is False
 
-            _recv_until_type(c2, MessageType.LOBBY_UPDATE)
-            _recv_until_type(c3, MessageType.LOBBY_UPDATE)
-            c2.poll_messages()
-            c3.poll_messages()
+            wait_for_lobby(c2, 3)
+            wait_for_lobby(c3, 3)
 
             # Abrupt SO_LINGER RST drop of open-lobby host Alice
-            assert c1._sock is not None
-            _enable_rst_linger(c1._sock)
-            c1._sock.close()
+            c1.reset_connection()
 
             lu_bob = _recv_until_type(c2, MessageType.LOBBY_UPDATE).payload
             lu_carol = _recv_until_type(c3, MessageType.LOBBY_UPDATE).payload
@@ -326,15 +315,13 @@ def test_midgame_so_linger_drop_and_second_disconnect_forfeit_close() -> None:
 
     server.start()
     try:
-        with CardyClient() as c1, CardyClient() as c2, CardyClient() as c3:
+        with ResetClient() as c1, ResetClient() as c2, CardyClient() as c3:
             c1.connect(server.host, server.port, "Alice")
             c2.connect(server.host, server.port, "Bob")
             c3.connect(server.host, server.port, "Carol")
             _recv_until_type(c1, MessageType.LOBBY_UPDATE)
             _recv_until_type(c2, MessageType.LOBBY_UPDATE)
             _recv_until_type(c3, MessageType.LOBBY_UPDATE)
-            c1.poll_messages()
-            c2.poll_messages()
             c3.poll_messages()
 
             c1.send_start_game()
@@ -344,9 +331,7 @@ def test_midgame_so_linger_drop_and_second_disconnect_forfeit_close() -> None:
             assert init_a["active_player_id"] == "player-1"
 
             # 1. Abrupt SO_LINGER drop of active player Alice (player-1)
-            assert c1._sock is not None
-            _enable_rst_linger(c1._sock)
-            c1._sock.close()
+            c1.reset_connection()
 
             assert _wait_until(lambda: engine.removed_players == ["player-1"])
             assert server.is_running is True
@@ -398,9 +383,7 @@ def test_midgame_so_linger_drop_and_second_disconnect_forfeit_close() -> None:
             assert after_c1_carol["table"]["top_card"] == {"card_id": "c1"}
 
             # 3. Second disconnect drops below 2 players -> forfeit GAME_OVER + CLOSE shutdown
-            assert c2._sock is not None
-            _enable_rst_linger(c2._sock)
-            c2._sock.close()
+            c2.reset_connection()
 
             go_carol = _recv_until_type(c3, MessageType.GAME_OVER).payload
             assert go_carol == {
@@ -548,7 +531,7 @@ def test_multi_round_reset_mode_reuses_same_server_across_win_and_forfeit() -> N
         assert router.disconnect_coordinator.engine is created_engines[1]
 
         # Round 2: Abrupt SO_LINGER drop -> forfeit GAME_OVER -> RESET
-        with CardyClient() as c3, CardyClient() as c4:
+        with CardyClient() as c3, ResetClient() as c4:
             c3.connect(server.host, server.port, "Carol")
             c4.connect(server.host, server.port, "Dave")
             _recv_until_type(c3, MessageType.LOBBY_UPDATE)
@@ -558,9 +541,7 @@ def test_multi_round_reset_mode_reuses_same_server_across_win_and_forfeit() -> N
             _recv_until_type(c3, MessageType.STATE_UPDATE)
             _recv_until_type(c4, MessageType.STATE_UPDATE)
 
-            assert c4._sock is not None
-            _enable_rst_linger(c4._sock)
-            c4._sock.close()
+            c4.reset_connection()
 
             go3 = _recv_until_type(c3, MessageType.GAME_OVER).payload
             assert go3["reason"] == "insufficient_players"
@@ -612,7 +593,7 @@ def test_router_serializes_play_card_vs_disconnect() -> None:
     assert isinstance(engine, _SpyEngine)
 
     with server:
-        with CardyClient() as c1, CardyClient() as c2, CardyClient() as c3:
+        with CardyClient() as c1, CardyClient() as c2, ResetClient() as c3:
             c1.connect(server.host, server.port, "Alice")
             c2.connect(server.host, server.port, "Bob")
             c3.connect(server.host, server.port, "Carol")
@@ -634,9 +615,7 @@ def test_router_serializes_play_card_vs_disconnect() -> None:
 
             def _drop() -> None:
                 barrier.wait(timeout=3.0)
-                assert c3._sock is not None
-                _enable_rst_linger(c3._sock)
-                c3._sock.close()
+                c3.reset_connection()
 
             t_play = threading.Thread(target=_play)
             t_drop = threading.Thread(target=_drop)

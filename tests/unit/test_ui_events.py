@@ -26,6 +26,7 @@ from cardy.ui.events import (
     run_table_session,
 )
 from tests.doubles.fake_engine import FakeGameEngine
+from tests.tcp_helpers import drop_transport
 
 
 class _FakeTableClient:
@@ -1004,8 +1005,7 @@ def test_real_tcp_active_player_at_prompt_receives_forfeit_game_over_on_disconne
 
             assert alice_at_prompt.wait(timeout=5.0)
             # Simulate abrupt opponent socket drop while Alice is blocked at input_fn
-            if c_bob._sock is not None:
-                c_bob._sock.close()
+            drop_transport(c_bob)
             c_bob.close()
 
             assert _wait_until(
@@ -1270,8 +1270,7 @@ def test_real_tcp_active_player_entering_quit_at_prompt_receives_forfeit_game_ov
             t_alice.start()
 
             assert alice_at_prompt.wait(timeout=5.0)
-            if c_bob._sock is not None:
-                c_bob._sock.close()
+            drop_transport(c_bob)
             c_bob.close()
 
             assert _wait_until(

@@ -505,7 +505,13 @@ def test_real_tcp_multi_client_lobby_error_retry_and_game_transition() -> None:
         shutdown_mode=ShutdownMode.KEEP_OPEN,
     )
 
-    host_client = CardyClient()
+    host_saw_guest = threading.Event()
+
+    def on_host_message(msg: WireMessage) -> None:
+        if msg.type is MessageType.LOBBY_UPDATE and len(msg.payload["players"]) == 2:
+            host_saw_guest.set()
+
+    host_client = CardyClient(on_message=on_host_message)
     guest_client = CardyClient()
     server.start()
     try:
@@ -557,6 +563,8 @@ def test_real_tcp_multi_client_lobby_error_retry_and_game_transition() -> None:
                 assert first_start_rejected.wait(timeout=3.0)
                 guest_thread.start()
                 assert guest_ready_for_start.wait(timeout=3.0)
+                # Guest rendering does not imply the host has received the update.
+                assert host_saw_guest.wait(timeout=3.0)
             return cmd
 
         def _host_output(text: str = "") -> None:
