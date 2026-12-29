@@ -8,7 +8,11 @@ on:
 
 jobs:
   test:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,6 +26,4 @@ jobs:
           if (Test-Path pyproject.toml) { pip install -e . }
           pip install pytest
       - name: Run tests
-        shell: pwsh
-        run: |
-          if (Test-Path tests) { pytest } else { Write-Host "No tests directory yet; skipping pytest." }
+        run: python -m pytest tests

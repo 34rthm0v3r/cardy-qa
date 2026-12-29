@@ -25,9 +25,7 @@ jobs:
           if (Test-Path pyproject.toml) { pip install -e . }
           pip install pytest build
       - name: Run tests
-        shell: pwsh
-        run: |
-          if (Test-Path tests) { pytest } else { Write-Host "No tests directory yet; skipping pytest." }
+        run: python -m pytest tests
       - name: Build wheel and sdist
         shell: pwsh
         run: |
