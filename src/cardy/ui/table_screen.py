@@ -449,10 +449,14 @@ def format_game_over_notice(
 
     lines = [
         "================== GAME OVER ==================",
+    ]
+    if isinstance(payload.get("last_action"), Mapping):
+        lines.append(format_last_action_line(payload["last_action"]))
+    lines.extend([
         outcome_line,
         f"Reason: {reason}",
         "===============================================",
-    ]
+    ])
     return "\n".join(lines)
 
 

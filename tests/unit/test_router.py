@@ -22,7 +22,7 @@ from cardy.contracts.engine import (
 from cardy.networking.client import CardyClient, ClientError
 from cardy.networking.lobby import LobbyManager
 from cardy.networking.router import GameSessionRouter
-from cardy.networking.server import CardyServer, ClientConnection
+from cardy.networking.server import CardyServer
 from cardy.protocol.framing import FrameReader, send_message
 from cardy.protocol.messages import MessageType, make_message
 from tests.doubles.fake_engine import FakeGameEngine
@@ -396,6 +396,12 @@ def test_winning_play_card_triggers_game_over_and_rejects_further_plays() -> Non
                 "reason": "empty_hand",
                 "winner_id": "player-1",
                 "winner_username": "Alice",
+                "last_action": {
+                    "player_id": "player-1",
+                    "username": "Alice",
+                    "action_type": "play",
+                    "cards": [{"card_id": "last-card"}],
+                },
             }
             assert go1 == expected_go
             assert go2 == expected_go

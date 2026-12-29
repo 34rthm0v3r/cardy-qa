@@ -37,8 +37,6 @@ from cardy.contracts.engine import (
 )
 from cardy.contracts.errors import InvalidActionError, PlayerNotFoundError
 
-# Import the modules, not the functions, so the functions are looked up at
-# call time (tests replace them, and the stubs get replaced by real code).
 from cardy.engine import rules, setup
 from cardy.engine.hooks import load_hooks
 from cardy.engine.model import GameState

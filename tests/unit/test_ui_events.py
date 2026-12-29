@@ -777,6 +777,12 @@ def test_real_tcp_two_client_end_to_end_table_session() -> None:
                 "reason": "empty_hand",
                 "winner_id": "player-1",
                 "winner_username": "Alice",
+                "last_action": {
+                    "player_id": "player-1",
+                    "username": "Alice",
+                    "action_type": "play",
+                    "cards": [{"card_id": "alice-2"}],
+                },
             }
             assert results["alice"].game_over == expected_go
             assert results["alice"].disconnected is False
@@ -784,6 +790,9 @@ def test_real_tcp_two_client_end_to_end_table_session() -> None:
             assert results["bob"].game_over == expected_go
             assert results["bob"].disconnected is False
             assert results["bob"].quit_requested is False
+
+            for output in (alice_out, bob_out):
+                assert "\n".join(output).count("Last Action: Alice played alice-2") == 1
 
             # Verify UI outputs on both clients
             assert any("Invalid card selection" in line for line in alice_out)

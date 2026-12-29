@@ -229,6 +229,12 @@ def test_winning_play_broadcasts_game_over_and_cleanly_closes_server() -> None:
                 "reason": "empty_hand",
                 "winner_id": "player-1",
                 "winner_username": "Alice",
+                "last_action": {
+                    "player_id": "player-1",
+                    "username": "Alice",
+                    "action_type": "play",
+                    "cards": [{"card_id": "last-card"}],
+                },
             }
             assert go1.payload == expected_payload
             assert go2.payload == expected_payload

@@ -155,6 +155,11 @@ def serialize_game_over(
         "winner_id": winner_id,
         "winner_username": winner_username,
     }
+    # A forfeit may still have a previous play in state. It did not end the game.
+    if result.reason in ("empty_hand", "max_turns"):
+        last = serialize_last_action(getattr(result.state, "last_action", None))
+        if last is not None:
+            payload["last_action"] = last
     return _ensure_json_serializable(payload)
 
 

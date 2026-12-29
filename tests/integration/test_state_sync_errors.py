@@ -342,6 +342,12 @@ def test_multi_client_lobby_sync_individualized_state_isolation_errors_and_game_
                 "reason": "empty_hand",
                 "winner_id": "player-3",
                 "winner_username": "Carol",
+                "last_action": {
+                    "player_id": "player-3",
+                    "username": "Carol",
+                    "action_type": "play",
+                    "cards": [{"card_id": "carol-c1"}],
+                },
             }
             assert go_a == expected_game_over
             assert go_b == expected_game_over

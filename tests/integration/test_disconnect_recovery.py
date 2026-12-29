@@ -448,6 +448,12 @@ def test_normal_win_game_over_and_clean_close_via_router_defaults() -> None:
                 "reason": "empty_hand",
                 "winner_id": "player-1",
                 "winner_username": "Alice",
+                "last_action": {
+                    "player_id": "player-1",
+                    "username": "Alice",
+                    "action_type": "play",
+                    "cards": [{"card_id": "win-a"}],
+                },
             }
             assert _recv_until_type(c1, MessageType.GAME_OVER).payload == expected_go
             assert _recv_until_type(c2, MessageType.GAME_OVER).payload == expected_go

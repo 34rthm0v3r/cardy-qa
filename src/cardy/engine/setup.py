@@ -1,8 +1,6 @@
 """Game creation and dealing (owner: Udi, issue #6).
 
-Day-1 contract stubs: the signatures and docstrings are agreed, the bodies are
-now implemented. Both functions are pure: they never mutate their arguments
-and they raise before producing anything.
+The caller supplies the random generator. Dealing leaves the input game unchanged.
 """
 
 from __future__ import annotations

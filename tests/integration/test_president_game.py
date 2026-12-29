@@ -22,6 +22,7 @@ from cardy.engine.model import Card, make_state
 from cardy.games import president
 from cardy.networking import CardyClient
 from cardy.networking.shutdown import ShutdownMode
+from cardy.networking.serializer import serialize_game_over
 from cardy.protocol.messages import MessageType, WireMessage
 from cardy.ui.start_screen import host_game, join_game
 
@@ -220,6 +221,9 @@ def test_final_two_wins_at_once() -> None:
     engine = rigged({"a": ["2"], "b": ["5", "6"]})
     result = do_play(engine, "a", "2")
     assert result.game_over and result.winner_id == "a"
+    assert serialize_game_over(result)["last_action"]["cards"] == [
+        {"card_id": "a-0", "rank": "2", "suit": "spades"}
+    ]
 
 
 # --- disconnects -----------------------------------------------------------------
@@ -410,6 +414,13 @@ def test_three_clients_play_president_to_a_win_over_tcp(
         if all(m.type is MessageType.GAME_OVER for m in replies.values()):
             assert card is not None and len(hand) == 1
             over = replies[actor].payload
+            for msg in replies.values():
+                assert msg.payload["last_action"] == {
+                    "player_id": actor.player_id,
+                    "username": actor.username,
+                    "action_type": "play",
+                    "cards": [card],
+                }
             assert {m.payload["winner_id"] for m in replies.values()} == {actor.player_id}
             break
         assert all(m.type is MessageType.STATE_UPDATE for m in replies.values())

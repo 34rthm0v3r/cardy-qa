@@ -16,7 +16,7 @@ Cardy separates **game configuration**, **pure game rules**, **multiplayer netwo
 - **End-of-Game & Disconnect Handling:** Detects `empty_hand` (and optional `max_turns`) or `insufficient_players`, announces the winner cleanly, and handles mid-game disconnects without crashing the server.
 - **Cross-Platform Console UI:** Tested on Windows console and standard Python terminals with zero third-party runtime dependencies.
 
-*(Future course milestones expand this engine toward PC/Windows card games, starting with Taki and Poker.)*
+The current PC/Windows release includes Blank and President. A host selects the deck and rule hooks in JSON. New rules can be written as Python hooks.
 
 ---
 
@@ -72,7 +72,7 @@ You need at least **2 players** (for example, two terminal windows on the same m
 
 ### 1. Host a Game (Player 1)
 
-From the repository root (where `configs/sample.json` is located), start Cardy:
+Start Cardy from the repository root or from an activated virtual environment with the release wheel installed. When you enter `configs/<name>.json`, Cardy uses the local file first, then checks the examples installed under `share/cardy/configs` in that environment. Use only trusted configs because they can select Python hooks.
 
 ```bash
 cardy

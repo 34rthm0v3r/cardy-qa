@@ -25,15 +25,12 @@ from cardy.networking.client import CardyClient
 from cardy.networking.disconnect import DisconnectCoordinator
 from cardy.networking.lobby import LobbyManager
 from cardy.networking.router import GameSessionRouter
-from cardy.networking.server import CardyServer, ClientConnection
+from cardy.networking.server import CardyServer
 from cardy.protocol.framing import FrameReader, send_message
 from cardy.protocol.messages import MessageType, WireMessage, make_message
 from tests.doubles.fake_engine import (
-    FakeCard,
     FakeGameEngine,
     FakeGameState,
-    FakeHand,
-    FakePlayer,
     FakeTable,
 )
 from tests.tcp_helpers import ResetClient, enable_reset_on_close

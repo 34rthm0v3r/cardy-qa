@@ -534,7 +534,7 @@ def test_client_close_joins_recv_thread_on_concurrent_server_stop() -> None:
             and not t.name.startswith("cardy-client-conn-")
         ]
 
-    for trial in range(20):
+    def run_trial(trial: int) -> None:
         entered_disconnect = threading.Event()
         with CardyServer(socket_timeout=0.05) as server:
             def _on_disconnect(_exc: Exception | None) -> None:
@@ -564,6 +564,7 @@ def test_client_close_joins_recv_thread_on_concurrent_server_stop() -> None:
                     f"Trial {trial}: cardy-client-* thread still alive after close()"
                 )
                 stopper.join(timeout=3.0)
+                assert not stopper.is_alive()
                 assert stop_errors == []
                 # Once server.stop() has returned, its handler threads must be gone too.
                 assert not [
@@ -579,6 +580,9 @@ def test_client_close_joins_recv_thread_on_concurrent_server_stop() -> None:
                 assert _alive_client_threads() == [], (
                     f"Trial {trial}: cardy-client-* thread still alive after close()"
                 )
+
+    for trial in range(20):
+        run_trial(trial)
 
 
 def test_client_close_inside_on_disconnect_does_not_deadlock() -> None:

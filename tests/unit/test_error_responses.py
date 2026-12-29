@@ -5,12 +5,11 @@ from __future__ import annotations
 import logging
 import socket
 import time
-from typing import Any
 
 import pytest
 
 from cardy.contracts.config import GameConfig
-from cardy.contracts.engine import EngineResult, GamePhase, GameStateProtocol, PlayCardAction
+from cardy.contracts.engine import EngineResult, GamePhase, GameStateProtocol
 from cardy.contracts.errors import (
     EngineError,
     InvalidActionError,

@@ -105,6 +105,22 @@ def _unused_local_port() -> int:
         return int(sock.getsockname()[1])
 
 
+def test_local_config_takes_precedence_over_installed_example(tmp_path, monkeypatch):
+    from cardy.ui import start_screen
+
+    bundled = tmp_path / "share" / "cardy" / "configs"
+    bundled.mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(start_screen.sysconfig, "get_path", lambda key: str(tmp_path))
+    data = dict(deck_size=4, min_players=2, max_players=2, initial_hand_size=1)
+    name = Path("configs/demo.json")
+    (bundled / name.name).write_text(json.dumps(dict(data, game_name="installed")))
+    assert start_screen._load_host_config(name).game_name == "installed"
+    name.parent.mkdir()
+    name.write_text(json.dumps(dict(data, game_name="local")))
+    assert start_screen._load_host_config(name).game_name == "local"
+
+
 def test_start_screen_module_respects_r5_decoupling_and_windows_constraints() -> None:
     module_path = (
         Path(__file__).resolve().parents[2] / "src" / "cardy" / "ui" / "start_screen.py"
@@ -566,7 +582,7 @@ def test_start_host_session_connects_host_before_on_server_started_preventing_lo
     )
     config = GameConfig.from_json_file(cfg_path)
 
-    for attempt in range(3):
+    def run_trial(attempt: int) -> None:
         joined_results: list[StartScreenResult] = []
         join_errors: list[ClientError] = []
         unexpected_errors: list[BaseException] = []
@@ -602,6 +618,7 @@ def test_start_host_session_connects_host_before_on_server_started_preventing_lo
                 t.start()
             for t in threads:
                 t.join(timeout=5.0)
+                assert not t.is_alive()
 
         host_res: StartScreenResult | None = None
         try:
@@ -632,3 +649,6 @@ def test_start_host_session_connects_host_before_on_server_started_preventing_lo
                 host_res.client.close()
                 if host_res.server is not None and host_res.server.is_running:
                     host_res.server.stop()
+
+    for attempt in range(3):
+        run_trial(attempt)

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 from typing import Any
 
 import pytest
@@ -15,7 +14,6 @@ from cardy.contracts.errors import (
     OutOfTurnError,
     PlayerNotFoundError,
 )
-from cardy.engine import rules
 from cardy.engine.model import Card, Deck, GameState, Hand, Player, Table
 from cardy.engine.rules import check_end, next_turn, play_card, remove_player
 
@@ -719,8 +717,10 @@ def test_remove_player_is_pure_and_returns_tuple_players() -> None:
     assert isinstance(updated.players, tuple)
 
 
-# --- No NotImplementedError guard ---------------------------------------------
-
-
-def test_rules_module_has_no_not_implemented_error() -> None:
-    assert "NotImplementedError" not in inspect.getsource(rules)
+def test_removed_player_cannot_take_their_old_turn() -> None:
+    state = _playing_state((_player("p1", "a"), _player("p2", "b"), _player("p3", "c")))
+    remaining = remove_player(state, "p1")
+    with pytest.raises(PlayerNotFoundError):
+        play_card(remaining, "p1", "a")
+    assert remaining.active_player_id == "p2"
+    assert play_card(remaining, "p2", "b").winner_id == "p2"
