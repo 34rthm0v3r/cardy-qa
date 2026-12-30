@@ -6,6 +6,7 @@ The hook signatures are defined in ``cardy.contracts.hooks``.
 from __future__ import annotations
 
 import importlib
+import inspect
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
@@ -20,17 +21,18 @@ from cardy.contracts.hooks import (
     ValidateActionHook,
 )
 from cardy.engine import default_hooks
+from cardy.engine.model import GameState
 
 
 @dataclass(frozen=True, slots=True)
 class HookSet:
     """The five hook callables for one game."""
 
-    validate_action: ValidateActionHook
-    apply_action: ApplyActionHook
-    next_turn: NextTurnHook
-    check_end: CheckEndHook
-    on_player_removed: PlayerRemovedHook
+    validate_action: ValidateActionHook[GameState]
+    apply_action: ApplyActionHook[GameState]
+    next_turn: NextTurnHook[GameState]
+    check_end: CheckEndHook[GameState]
+    on_player_removed: PlayerRemovedHook[GameState]
 
 
 DEFAULT_HOOKS = HookSet(
@@ -40,6 +42,30 @@ DEFAULT_HOOKS = HookSet(
     check_end=default_hooks.check_end,
     on_player_removed=default_hooks.on_player_removed,
 )
+
+
+def _validate_signature(name: str, target: Callable[..., Any]) -> None:
+    """Check the engine's positional call without executing game code."""
+    if any(
+        inspect.iscoroutinefunction(fn)
+        or inspect.isgeneratorfunction(fn)
+        or inspect.isasyncgenfunction(fn)
+        for fn in (target, getattr(target, "__call__", None))
+    ):
+        raise InvalidConfigError(f"Hook '{name}' must be a synchronous function.")
+    try:
+        signature = inspect.signature(target)
+    except (TypeError, ValueError):
+        # Some extension callables do not expose a signature.
+        return
+    arity = len(inspect.signature(getattr(DEFAULT_HOOKS, name)).parameters)
+    try:
+        signature.bind(*([None] * arity))
+    except TypeError as exc:
+        raise InvalidConfigError(
+            f"Hook '{name}' must accept {arity} positional arguments: {exc}"
+        ) from exc
+
 
 def _resolve(hook_name: str, spec: str) -> Callable[..., Any]:
     """Import ``module.path:callable`` and return the callable."""
@@ -65,6 +91,7 @@ def _resolve(hook_name: str, spec: str) -> Callable[..., Any]:
             ) from exc
     if not callable(target):
         raise InvalidConfigError(f"Hook '{hook_name}': {spec!r} is not callable.")
+    _validate_signature(hook_name, target)
     return target
 
 
@@ -73,8 +100,8 @@ def load_hooks(config: GameConfig) -> HookSet:
 
     Start from ``DEFAULT_HOOKS`` and replace each hook named in
     ``config.hooks``. Raises ``InvalidConfigError`` naming the hook when its
-    path is malformed, the module or attribute is missing, or the target is
-    not callable.
+    path is malformed, the module or attribute is missing, or the target
+    cannot be called with the required arguments.
     """
     hooks = DEFAULT_HOOKS
     for name, spec in (config.hooks or {}).items():

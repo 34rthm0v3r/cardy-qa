@@ -118,7 +118,12 @@ def test_play_runs_hooks_in_order_through_the_adapter() -> None:
     adapter = EngineAdapter(_config(_all_fake()))
     adapter.start_game(PLAYERS)
     adapter.handle_action(_play(adapter))
-    assert fake_hooks.CALLS == ["validate_action", "apply_action", "check_end", "next_turn"]
+    assert fake_hooks.CALLS == [
+        "validate_action",
+        "apply_action",
+        "check_end",
+        "next_turn",
+    ]
 
 
 def test_pass_and_multi_card_reach_loaded_hooks() -> None:
@@ -220,5 +225,65 @@ def test_hosting_with_bad_hook_path_prints_error_not_traceback(tmp_path) -> None
 
     assert result is None
     assert any(
-        "Error starting host session" in line and "check_end" in line for line in outputs
+        "Error starting host session" in line and "check_end" in line
+        for line in outputs
     )
+    error = next(
+        i for i, line in enumerate(outputs) if "Error starting host session" in line
+    )
+    assert "config JSON file path" in outputs[error + 1]
+
+
+@pytest.mark.parametrize(
+    ("name", "target"),
+    [
+        ("validate_action", "check_end"),
+        ("apply_action", "on_player_removed"),
+        ("check_end", "apply_action"),
+        ("next_turn", "check_end"),
+        ("on_player_removed", "validate_action"),
+    ],
+)
+def test_incompatible_hook_is_rejected_before_start(name, target):
+    with pytest.raises(InvalidConfigError, match=name):
+        EngineAdapter(_config({name: f"{FAKE}:{target}"}))
+    assert fake_hooks.CALLS == []
+
+
+def test_hook_can_have_optional_parameters_but_no_required_keyword(monkeypatch):
+    def flexible(state, /, *args, extra=None):
+        raise AssertionError("the loader should never invoke the hook")
+
+    def incompatible(state, *, required):
+        return state
+
+    config = _config({"check_end": f"{FAKE}:check_end"})
+    monkeypatch.setattr(fake_hooks, "check_end", flexible)
+    assert load_hooks(config).check_end is flexible
+    monkeypatch.setattr(fake_hooks, "check_end", incompatible)
+    with pytest.raises(InvalidConfigError, match="check_end"):
+        load_hooks(config)
+
+
+@pytest.mark.parametrize(
+    "stage", ["apply_action", "next_turn", "check_end", "on_player_removed"]
+)
+def test_invalid_state_from_hook_is_reported_without_committing_it(monkeypatch, stage):
+    monkeypatch.setattr(fake_hooks, stage, lambda *args: None)
+    adapter = EngineAdapter(_config({stage: f"{FAKE}:{stage}"}))
+    before = adapter.start_game(PLAYERS)
+    with pytest.raises(InvalidConfigError, match=stage):
+        if stage == "on_player_removed":
+            adapter.remove_player("p2")
+        else:
+            adapter.handle_action(_play(adapter))
+    assert adapter.get_state() is before
+
+
+def test_async_validator_cannot_silently_skip_validation(monkeypatch):
+    async def validate(state, action):
+        raise InvalidActionError("invalid move")
+
+    monkeypatch.setattr(fake_hooks, "validate_action", validate)
+    with pytest.raises(InvalidConfigError, match="synchronous"):
+        load_hooks(_config({"validate_action": f"{FAKE}:validate_action"}))

@@ -77,19 +77,14 @@ def extract_hand_card_ids(state_payload: Mapping[str, Any]) -> list[str]:
 
 
 def format_card_label(card: Any) -> str:
-    """Return a short label for a card payload.
-
-    Cards with string ``rank`` and ``suit`` give e.g. ``10S``; otherwise the
-    ``card_id`` is used (a bare string card is returned as is).
-    """
+    """Show the supplied display label or fall back to the stable card ID."""
     if isinstance(card, str):
         return card
     if not isinstance(card, Mapping):
         return "(empty)"
-    rank = card.get("rank")
-    suit = card.get("suit")
-    if isinstance(rank, str) and rank and isinstance(suit, str) and suit:
-        return f"{rank}{suit[0].upper()}"
+    label = card.get("label")
+    if isinstance(label, str) and label.strip():
+        return label.strip()
     card_id = card.get("card_id")
     if isinstance(card_id, str) and card_id:
         return card_id
@@ -180,7 +175,7 @@ def resolve_card_selection(
 ) -> str | None:
     """Resolve a 1-based index, exact ``card_id`` or displayed label.
 
-    Labels (e.g. ``10S``) come from *hand_labels* (same order as
+    Labels come from *hand_labels* (same order as
     *hand_card_ids*) and match case-insensitively. A label shared by two or
     more cards is ambiguous and resolves to ``None``.
 

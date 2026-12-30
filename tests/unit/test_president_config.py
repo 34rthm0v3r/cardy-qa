@@ -39,7 +39,8 @@ def test_deck_is_52_unique_rank_suit_pairs() -> None:
 
 def test_every_rank_and_suit_is_a_string() -> None:
     for card in load().deck:
-        assert set(card) == {"rank", "suit"}
+        assert set(card) == {"rank", "suit", "label"}
+        assert card["label"] == card["rank"] + card["suit"][0].upper()
         assert isinstance(card["rank"], str) and card["rank"]
         assert isinstance(card["suit"], str) and card["suit"]
 

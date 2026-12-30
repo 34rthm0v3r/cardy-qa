@@ -820,12 +820,12 @@ def test_app_president_style_pass_flow_shows_labels_passed_markers_and_reset(
         tmp_path, min_players=3, max_players=3, initial_hand_size=2
     )
     card_attributes = {
-        "h1": {"rank": "10", "suit": "spades"},
-        "h2": {"rank": "Q", "suit": "hearts"},
-        "j1": {"rank": "3", "suit": "clubs"},
-        "j2": {"rank": "4", "suit": "clubs"},
-        "k1": {"rank": "5", "suit": "diamonds"},
-        "k2": {"rank": "6", "suit": "diamonds"},
+        "h1": {"label": "10S", "rank": "10", "suit": "spades"},
+        "h2": {"label": "QH"},
+        "j1": {"label": "3C"},
+        "j2": {"label": "4C"},
+        "k1": {"label": "5D"},
+        "k2": {"label": "6D"},
     }
 
     port_ready = threading.Event()

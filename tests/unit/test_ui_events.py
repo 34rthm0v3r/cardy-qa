@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import ast
+import threading
+import time
 from collections import deque
 from collections.abc import Sequence
 from pathlib import Path
-import threading
-import time
 from typing import Any
 
 import pytest
@@ -26,7 +26,7 @@ from cardy.ui.events import (
     run_table_session,
 )
 from tests.doubles.fake_engine import FakeGameEngine
-from tests.tcp_helpers import drop_transport
+from tests.tcp_helpers import active_cardy_threads, drop_transport, wait_until
 
 
 class _FakeTableClient:
@@ -176,28 +176,6 @@ def _recv_until_type(
         if msg.type is msg_type:
             return msg
     raise AssertionError(f"Timed out waiting for {msg_type.value}.")
-
-
-def _wait_until(predicate: Any, timeout: float = 3.0, interval: float = 0.01) -> bool:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(interval)
-    return bool(predicate())
-
-
-def _active_cardy_threads() -> list[threading.Thread]:
-    return [
-        t
-        for t in threading.enumerate()
-        if t.is_alive()
-        and (
-            t.name.startswith("cardy-server-")
-            or t.name.startswith("cardy-client-")
-            or t.name.startswith("cardy-gameover-")
-        )
-    ]
 
 
 def test_events_module_respects_r5_decoupling_and_windows_constraints() -> None:
@@ -804,7 +782,7 @@ def test_real_tcp_two_client_end_to_end_table_session() -> None:
             assert any("Table Pile: 1 card(s) | Top Card: alice-1" in line for line in bob_out)
             assert lobby.phase is GamePhase.FINISHED
 
-        assert _wait_until(
+        assert wait_until(
             lambda: (
                 router.game_over_coordinator is not None
                 and router.game_over_coordinator.handled
@@ -814,7 +792,7 @@ def test_real_tcp_two_client_end_to_end_table_session() -> None:
         )
         assert router.game_over_coordinator.wait_for_shutdown(timeout=3.0)
         assert not server.is_running
-        assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+        assert wait_until(lambda: len(active_cardy_threads()) == 0)
     finally:
         if server.is_running:
             server.stop()
@@ -1017,7 +995,7 @@ def test_real_tcp_active_player_at_prompt_receives_forfeit_game_over_on_disconne
             drop_transport(c_bob)
             c_bob.close()
 
-            assert _wait_until(
+            assert wait_until(
                 lambda: (
                     router.game_over_coordinator is not None
                     and router.game_over_coordinator.handled
@@ -1026,14 +1004,14 @@ def test_real_tcp_active_player_at_prompt_receives_forfeit_game_over_on_disconne
                 timeout=5.0,
             )
             assert router.game_over_coordinator.wait_for_shutdown(timeout=5.0)
-            assert _wait_until(
+            assert wait_until(
                 lambda: (
                     not c_alice.is_connected
                     and not server.is_running
                     and not any(
                         t.name.startswith("cardy-server-")
                         or t.name.startswith("cardy-gameover-")
-                        for t in _active_cardy_threads()
+                        for t in active_cardy_threads()
                     )
                 ),
                 timeout=5.0,
@@ -1060,7 +1038,7 @@ def test_real_tcp_active_player_at_prompt_receives_forfeit_game_over_on_disconne
             c_bob.close()
             c_alice.close()
 
-        assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+        assert wait_until(lambda: len(active_cardy_threads()) == 0)
     finally:
         if server.is_running:
             server.stop()
@@ -1282,7 +1260,7 @@ def test_real_tcp_active_player_entering_quit_at_prompt_receives_forfeit_game_ov
             drop_transport(c_bob)
             c_bob.close()
 
-            assert _wait_until(
+            assert wait_until(
                 lambda: (
                     router.game_over_coordinator is not None
                     and router.game_over_coordinator.handled
@@ -1291,14 +1269,14 @@ def test_real_tcp_active_player_entering_quit_at_prompt_receives_forfeit_game_ov
                 timeout=5.0,
             )
             assert router.game_over_coordinator.wait_for_shutdown(timeout=5.0)
-            assert _wait_until(
+            assert wait_until(
                 lambda: (
                     not c_alice.is_connected
                     and not server.is_running
                     and not any(
                         t.name.startswith("cardy-server-")
                         or t.name.startswith("cardy-gameover-")
-                        for t in _active_cardy_threads()
+                        for t in active_cardy_threads()
                     )
                 ),
                 timeout=5.0,
@@ -1326,7 +1304,7 @@ def test_real_tcp_active_player_entering_quit_at_prompt_receives_forfeit_game_ov
             c_bob.close()
             c_alice.close()
 
-        assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+        assert wait_until(lambda: len(active_cardy_threads()) == 0)
     finally:
         if server.is_running:
             server.stop()
@@ -1428,11 +1406,11 @@ def test_pass_send_failure_reports_and_reprompts() -> None:
     assert result.quit_requested is True
 
 
-def test_playing_a_rank_suit_card_by_index_sends_its_card_id() -> None:
+def test_playing_a_labeled_card_by_index_sends_its_card_id() -> None:
     state = _make_state_payload(active_player_id="player-1", hand_ids=["c1", "c2"])
     state["you"]["hand"] = [
-        {"card_id": "c1", "rank": "10", "suit": "spades"},
-        {"card_id": "c2", "rank": "Q", "suit": "hearts"},
+        {"card_id": "c1", "label": "10S"},
+        {"card_id": "c2", "label": "QH"},
     ]
     nxt = _make_state_payload(active_player_id="player-2", hand_ids=["c1"])
     client = _FakeTableClient(
@@ -1454,15 +1432,15 @@ def test_playing_a_rank_suit_card_by_index_sends_its_card_id() -> None:
     assert client.pass_count == 0
 
 
-def _labeled_turn(cards: list[tuple[str, str, str]]) -> dict[str, Any]:
+def _labeled_turn(cards: list[tuple[str, str]]) -> dict[str, Any]:
     payload = _make_state_payload(hand_ids=[c[0] for c in cards])
     payload["you"]["hand"] = [
-        {"card_id": cid, "rank": rank, "suit": suit} for cid, rank, suit in cards
+        {"card_id": cid, "label": label} for cid, label in cards
     ]
     return payload
 
 
-def _run_labeled(responses: list[str], cards: list[tuple[str, str, str]]):
+def _run_labeled(responses: list[str], cards: list[tuple[str, str]]):
     game_over = {
         "phase": "FINISHED",
         "reason": "empty_hand",
@@ -1486,14 +1464,14 @@ def _run_labeled(responses: list[str], cards: list[tuple[str, str, str]]):
 
 def test_local_turn_accepts_displayed_card_label() -> None:
     client, _ = _run_labeled(
-        ["10s"], [("c-1", "10", "spades"), ("c-2", "K", "hearts")]
+        ["10s"], [("c-1", "10S"), ("c-2", "KH")]
     )
     assert client.sent_cards == ["c-1"]
 
 
 def test_local_turn_rejects_ambiguous_label_then_accepts_index() -> None:
     client, outputs = _run_labeled(
-        ["10S", "2"], [("c-1", "10", "spades"), ("c-2", "10", "spades")]
+        ["10S", "2"], [("c-1", "10S"), ("c-2", "10S")]
     )
     assert client.sent_cards == ["c-2"]
     assert len([line for line in outputs if "ambiguous" in line]) == 1

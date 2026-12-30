@@ -369,6 +369,7 @@ def test_three_clients_play_president_to_a_win_over_tcp(
         assert len(hand) == 13
         for card in hand:
             assert isinstance(card["rank"], str) and isinstance(card["suit"], str)
+            assert card["label"] == card["rank"] + card["suit"][0].upper()
             dealt.add(card["card_id"])
         assert [p["card_count"] for p in states[c]["players"]] == [13, 13, 13]
     assert len(dealt) == 39
@@ -444,6 +445,7 @@ def test_three_clients_play_president_to_a_win_over_tcp(
             assert last["action_type"] == "play"
             assert [c["card_id"] for c in last["cards"]] == [card["card_id"]]
             assert last["cards"][0]["rank"] == card["rank"]
+            assert last["cards"][0]["label"] == card["label"]
             assert len(new["you"]["hand"]) == len(hand) - 1
             if card["rank"] == "2":
                 assert new["table"]["count"] == 0 and new["table"]["top_card"] is None
@@ -454,3 +456,22 @@ def test_three_clients_play_president_to_a_win_over_tcp(
     assert over["reason"] == "empty_hand"
     assert over["winner_username"] in {"Hana", "Omar", "Noa"}
     assert seen == dict.fromkeys(seen, True)
+
+
+def test_all_dealt_labels_are_readable_and_select_original_card_ids():
+    from cardy.networking.serializer import serialize_state_for_player
+    from cardy.ui.table_screen import extract_hand_card_ids, extract_hand_labels, resolve_card_selection
+
+    players = [(f"p{i}", f"Player {i}") for i in range(4)]
+    state = make_engine(seeded_config(42)).start_game(players)
+    seen = set()
+    for player_id, _ in players:
+        view = serialize_state_for_player(state, player_id)
+        ids = extract_hand_card_ids(view)
+        labels = extract_hand_labels(view)
+        for card, label in zip(view["you"]["hand"], labels, strict=True):
+            assert label == card["rank"] + card["suit"][0].upper()
+            assert resolve_card_selection(label.lower(), ids, labels) == card["card_id"]
+            seen.add(label)
+    assert "10S" in seen
+    assert len(seen) == 52

@@ -622,3 +622,68 @@ def test_real_tcp_multi_client_lobby_error_retry_and_game_transition() -> None:
         if server.is_running:
             server.stop()
         assert router.lobby.phase in (GamePhase.LOBBY, GamePhase.PLAYING, GamePhase.FINISHED)
+
+
+@pytest.mark.parametrize("token", [None, "host-only"])
+def test_guest_follows_server_role_when_host_leaves(token):
+    """Exercise the waiting screen, promotion, and the server's start decision."""
+    config = GameConfig(deck_size=12, initial_hand_size=2, min_players=2, max_players=3)
+    lobby = LobbyManager(config, host_token=token)
+    server = CardyServer(ServerConfig(host_token=token, socket_timeout=0.05))
+    GameSessionRouter(server, FakeGameEngine(config=config), lobby)
+    shown = []
+    prompts = []
+    with server, CardyClient() as host, CardyClient() as guest, CardyClient() as other:
+        host.connect("127.0.0.1", server.port, "Alice", host_token=token)
+        guest.connect("127.0.0.1", server.port, "Bob")
+        other.connect("127.0.0.1", server.port, "Carol")
+
+        def display(text):
+            shown.append(text)
+            if "Carol" in text and "Alice" in text:
+                assert "Waiting for host" in text
+                host.close()
+            elif "Carol" in text and "Alice" not in text:
+                assert guest.is_host == (token is None)
+                if token:
+                    assert "Start Game" not in text
+                    guest.close()
+
+        def command(prompt):
+            assert token is None
+            assert "Start Game" in shown[-1]
+            assert "Bob (player-2) [HOST] (you)" in shown[-1]
+            prompts.append(prompt)
+            assert len(prompts) == 1
+            return "start"
+
+        # Bound the wait even if the client misses the transition.
+        timer = threading.Timer(5, guest.close)
+        timer.start()
+        try:
+            result = run_lobby_screen(guest, command, display, poll_timeout=0.05)
+        finally:
+            timer.cancel()
+            timer.join()
+        assert result.latest_lobby["host_id"] == (guest.player_id if not token else None)
+        assert bool(prompts) == result.started == (token is None)
+        assert result.disconnected == (token is not None)
+        assert not other.is_host
+
+
+def test_host_rechecks_role_after_blocking_on_input():
+    client = _StubLobbyClient(player_id="player-1", is_host=True)
+
+    def command(prompt):
+        client.is_host = False
+        client.push_message(MessageType.LOBBY_UPDATE, _sample_lobby_payload(host_id=None))
+        return "start"
+
+    def display(text):
+        if "Waiting for host" in text:
+            client.push_disconnect()
+
+    client.send_error = ConnectionClosedError("should not send start")
+    result = run_lobby_screen(client, command, display, initial_lobby=_sample_lobby_payload())
+    assert result.disconnected
+    assert not client.is_connected

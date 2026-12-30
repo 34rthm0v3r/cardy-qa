@@ -122,6 +122,12 @@ Follow the interactive prompts:
 
 Cardy ships a President ruleset in [`configs/president.json`](configs/president.json). It uses a 52-card deck with 13 cards per player and 2 to 4 players. The rules are in `src/cardy/games/president.py`.
 
+### Card labels
+
+The console uses the optional `label` attribute in a card's configuration. If the server supplies no label, the console displays the card ID. Older decks and servers remain playable by ID or position. Update the host and its deck to use the new labels. All cards in a configured deck must use the same set of attribute keys.
+
+Use distinct labels that do not overlap with numeric positions, card IDs, or commands such as `pass` and `q`. Players can always select by position. The client sends the card ID for the chosen position or label.
+
 ### Host and join
 
 1. From the repository root, start `cardy` and choose `1` (**Host a game**).
@@ -133,7 +139,7 @@ Cardy ships a President ruleset in [`configs/president.json`](configs/president.
 
 ### Your turn
 
-The table screen shows your hand as numbered cards. Each card is a rank and the first letter of its suit: `10S` is the ten of spades, `QH` the queen of hearts, `4D` the four of diamonds, `6C` the six of clubs.
+The table screen shows your hand as numbered cards. The bundled President deck supplies a display label for each card using its rank and the first letter of its suit. For example, `10S` is the ten of spades, `QH` the queen of hearts, `4D` the four of diamonds, `6C` the six of clubs.
 
 On your turn the prompt accepts:
 
