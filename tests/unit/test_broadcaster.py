@@ -3,11 +3,8 @@
 from __future__ import annotations
 
 import json
-import socket
 import threading
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
 from typing import Any
 
 import pytest
@@ -19,9 +16,7 @@ from cardy.networking.client import CardyClient
 from cardy.networking.lobby import LobbyManager
 from cardy.networking.router import GameSessionRouter
 from cardy.networking.server import CardyServer, ClientConnection
-from cardy.protocol.framing import FrameReader
 from cardy.protocol.messages import MessageType, WireMessage
-from tests.tcp_helpers import wait_for_lobby
 from tests.doubles.fake_engine import (
     FakeCard,
     FakeGameEngine,
@@ -30,34 +25,7 @@ from tests.doubles.fake_engine import (
     FakePlayer,
     FakeTable,
 )
-
-
-@contextmanager
-def raw_tcp_client(
-    host: str, port: int, timeout: float = 2.0
-) -> Iterator[tuple[socket.socket, FrameReader]]:
-    """Open a raw unjoined loopback TCP connection."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.settimeout(timeout)
-    sock.connect((host, port))
-    reader = FrameReader()
-    try:
-        yield sock, reader
-    finally:
-        try:
-            sock.close()
-        except OSError:
-            pass
-
-
-def wait_until(predicate: Any, timeout: float = 3.0, interval: float = 0.01) -> bool:
-    """Poll *predicate* until truthy or *timeout* expires."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(interval)
-    return bool(predicate())
+from tests.tcp_helpers import raw_tcp_client, wait_for_lobby, wait_until
 
 
 def _recv_until_type(
@@ -208,7 +176,7 @@ def test_attach_to_router_preserves_existing_error_notifier_unless_specified() -
 def test_broadcast_lobby_pushes_only_to_joined_clients_and_updates_on_join() -> None:
     server, _engine, lobby, _router, broadcaster = _make_session()
     with server:
-        with raw_tcp_client(server.host, server.port) as (unjoined_sock, unjoined_reader):
+        with raw_tcp_client(server.host, server.port, timeout=2.0) as (unjoined_sock, unjoined_reader):
             with CardyClient() as c1:
                 c1.connect(server.host, server.port, "Alice")
                 join_msg_1 = _recv_until_type(c1, MessageType.LOBBY_UPDATE)
@@ -470,7 +438,7 @@ def test_broadcast_state_skips_unjoined_unknown_and_already_disconnected_players
     server, engine, _lobby, _router, broadcaster = _make_session(hands=hands)
 
     with server:
-        with raw_tcp_client(server.host, server.port) as (unjoined_sock, unjoined_reader):
+        with raw_tcp_client(server.host, server.port, timeout=2.0) as (unjoined_sock, unjoined_reader):
             with CardyClient() as c1, CardyClient() as c2:
                 c1.connect(server.host, server.port, "Alice")
                 c2.connect(server.host, server.port, "Bob")

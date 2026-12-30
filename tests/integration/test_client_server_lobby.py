@@ -12,7 +12,6 @@ from __future__ import annotations
 import socket
 import threading
 import time
-from collections.abc import Callable
 
 import pytest
 
@@ -40,17 +39,7 @@ from cardy.networking import (
 from cardy.protocol.framing import FrameReader, send_message
 from cardy.protocol.messages import MessageType, WireMessage, make_message
 from tests.doubles.fake_engine import FakeGameEngine
-
-
-def _wait_until(
-    predicate: Callable[[], bool], timeout: float = 3.0, interval: float = 0.01
-) -> bool:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(interval)
-    return bool(predicate())
+from tests.tcp_helpers import wait_until
 
 
 def _recv_until_type(
@@ -220,7 +209,7 @@ def test_concurrent_clients_connect_over_localhost_tcp_and_sync_lobby() -> None:
             for client in clients:
                 client.close()
 
-        assert _wait_until(lambda: lobby.player_count == 0)
+        assert wait_until(lambda: lobby.player_count == 0)
 
 
 def test_host_token_authentication_over_real_tcp_connections() -> None:
@@ -439,7 +428,7 @@ def test_full_game_routing_start_play_errors_and_game_over_over_tcp() -> None:
             probe.settimeout(3.0)
             probe.connect(("127.0.0.1", server.port))
             try:
-                assert _wait_until(lambda: server.connection_count == 4)
+                assert wait_until(lambda: server.connection_count == 4)
                 probe_reader = FrameReader()
                 send_message(probe, make_message(MessageType.JOIN, {"username": "Latecomer"}))
                 late_err = probe_reader.recv_message(probe)
@@ -447,7 +436,7 @@ def test_full_game_routing_start_play_errors_and_game_over_over_tcp() -> None:
                 assert late_err["payload"]["code"] == "GAME_ALREADY_STARTED"
             finally:
                 probe.close()
-            assert _wait_until(lambda: server.connection_count == 3)
+            assert wait_until(lambda: server.connection_count == 3)
             assert disconnected_midgame == []
 
             # Out-of-turn play rejected

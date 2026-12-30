@@ -25,16 +25,7 @@ from tests.doubles.fake_engine import (
     FakePlayer,
     FakeTable,
 )
-
-
-def _wait_until(predicate: Any, timeout: float = 3.0, interval: float = 0.01) -> bool:
-    """Poll *predicate* until truthy or *timeout* expires."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(interval)
-    return bool(predicate())
+from tests.tcp_helpers import active_cardy_threads, wait_until
 
 
 def _recv_until_type(
@@ -65,20 +56,6 @@ def _wait_for_eof(client: CardyClient, timeout: float = 3.0) -> None:
         if item is None and not client.is_connected:
             return
     raise AssertionError(f"Client {client.player_id} did not reach EOF within {timeout}s")
-
-
-def _active_cardy_threads() -> list[threading.Thread]:
-    """Return any currently alive threads spawned by cardy server/client/shutdown."""
-    return [
-        t
-        for t in threading.enumerate()
-        if t.is_alive()
-        and (
-            t.name.startswith("cardy-server-")
-            or t.name.startswith("cardy-client-")
-            or t.name.startswith("cardy-gameover-")
-        )
-    ]
 
 
 def _make_session(
@@ -251,7 +228,7 @@ def test_winning_play_broadcasts_game_over_and_cleanly_closes_server() -> None:
         assert coord.handled is True
         assert coord.last_result is not None
         assert coord.last_result.winner_id == "player-1"
-        assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+        assert wait_until(lambda: len(active_cardy_threads()) == 0)
     finally:
         if server.is_running:
             server.stop()
@@ -329,7 +306,7 @@ def test_reset_mode_resets_lobby_engine_and_connections_for_new_round() -> None:
             _wait_for_eof(c2)
 
         # Server remains running with reset lobby & swapped fresh engine
-        assert _wait_until(lambda: len(on_reset_calls) == 1)
+        assert wait_until(lambda: len(on_reset_calls) == 1)
         assert server.is_running is True
         assert server.connection_count == 0
         assert lobby.phase is GamePhase.LOBBY
@@ -364,12 +341,12 @@ def test_reset_mode_resets_lobby_engine_and_connections_for_new_round() -> None:
             _wait_for_eof(c3)
             _wait_for_eof(c4)
 
-        assert _wait_until(lambda: len(on_reset_calls) == 2)
+        assert wait_until(lambda: len(on_reset_calls) == 2)
         assert server.is_running is True
         assert lobby.phase is GamePhase.LOBBY
         assert coord.handled is False
 
-    assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+    assert wait_until(lambda: len(active_cardy_threads()) == 0)
 
 
 # ---------------------------------------------------------------------------
@@ -562,7 +539,7 @@ def test_disconnect_induced_game_over_broadcasts_and_closes_without_deadlock() -
         assert not server.is_running
         assert lobby.phase is GamePhase.FINISHED
         assert coord.handled is True
-        assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+        assert wait_until(lambda: len(active_cardy_threads()) == 0)
     finally:
         if server.is_running:
             server.stop()
@@ -631,7 +608,7 @@ def test_direct_disconnect_result_with_state_override_resolves_winner_username()
             _wait_for_eof(c1)
             _wait_for_eof(c2)
 
-        assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+        assert wait_until(lambda: len(active_cardy_threads()) == 0)
     finally:
         if server.is_running:
             server.stop()
@@ -677,7 +654,7 @@ def test_simultaneous_client_close_during_play_card_game_over_has_no_deadlock() 
         assert coord.wait_for_shutdown(timeout=3.0)
         assert not server.is_running
         assert lobby.phase is GamePhase.FINISHED
-        assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+        assert wait_until(lambda: len(active_cardy_threads()) == 0)
     finally:
         if server.is_running:
             server.stop()
@@ -735,7 +712,7 @@ def test_disconnect_induced_game_over_in_reset_mode_allows_new_round() -> None:
             assert go1.payload["winner_username"] == "Alice"
             _wait_for_eof(c1)
 
-        assert _wait_until(lambda: len(engines) == 2 and lobby.phase is GamePhase.LOBBY)
+        assert wait_until(lambda: len(engines) == 2 and lobby.phase is GamePhase.LOBBY)
         assert server.is_running is True
         assert coord.handled is False
         assert router.engine is engines[1]
@@ -757,7 +734,7 @@ def test_disconnect_induced_game_over_in_reset_mode_allows_new_round() -> None:
             _wait_for_eof(c3)
             _wait_for_eof(c4)
 
-    assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+    assert wait_until(lambda: len(active_cardy_threads()) == 0)
 
 
 def test_wait_for_shutdown_immediately_after_clients_receive_game_over_across_repetitions() -> None:
@@ -797,7 +774,7 @@ def test_wait_for_shutdown_immediately_after_clients_receive_game_over_across_re
                 assert lobby.phase is GamePhase.FINISHED
                 assert coord.handled is True
 
-            assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+            assert wait_until(lambda: len(active_cardy_threads()) == 0)
         finally:
             if server.is_running:
                 server.stop()

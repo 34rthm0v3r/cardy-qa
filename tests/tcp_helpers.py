@@ -1,9 +1,12 @@
-"""Loopback helpers for testing transport failures independently of LEAVE."""
+"""Shared loopback sockets, failure simulation and timing checks."""
 
 import socket
 import struct
 import sys
+import threading
 import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 
 from cardy.networking.client import CardyClient
 from cardy.protocol.framing import FrameReader
@@ -64,3 +67,34 @@ class ResetClient(CardyClient):
         enable_reset_on_close(sock)
         sock.close()
         self._mark_disconnected(sock)
+
+
+@contextmanager
+def raw_tcp_client(
+    host: str, port: int, timeout: float = 3.0
+) -> Iterator[tuple[socket.socket, FrameReader]]:
+    """Open a loopback socket without joining or starting a receiver thread."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(timeout)
+        sock.connect((host, port))
+        yield sock, FrameReader()
+
+
+def wait_until(
+    predicate: Callable[[], bool], timeout: float = 3.0, interval: float = 0.01
+) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(interval)
+    return bool(predicate())
+
+
+def active_cardy_threads() -> list[threading.Thread]:
+    return [
+        thread
+        for thread in threading.enumerate()
+        if thread.is_alive()
+        and thread.name.startswith(("cardy-server-", "cardy-client-", "cardy-gameover-"))
+    ]

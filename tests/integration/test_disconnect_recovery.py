@@ -21,7 +21,12 @@ from typing import Any
 
 import cardy.networking as networking
 from cardy.contracts.config import GameConfig
-from cardy.contracts.engine import EngineResult, GamePhase, GameStateProtocol, PlayCardAction
+from cardy.contracts.engine import (
+    EngineResult,
+    GamePhase,
+    GameStateProtocol,
+    PlayCardAction,
+)
 from cardy.networking import (
     CardyClient,
     CardyServer,
@@ -37,18 +42,12 @@ from cardy.networking import (
 from cardy.protocol.framing import FrameReader, send_message
 from cardy.protocol.messages import MessageType, WireMessage, make_message
 from tests.doubles.fake_engine import FakeGameEngine
-from tests.tcp_helpers import ResetClient, wait_for_lobby
-
-
-def _wait_until(
-    predicate: Callable[[], bool], timeout: float = 3.0, interval: float = 0.01
-) -> bool:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(interval)
-    return bool(predicate())
+from tests.tcp_helpers import (
+    ResetClient,
+    active_cardy_threads,
+    wait_for_lobby,
+    wait_until,
+)
 
 
 def _recv_until_type(
@@ -79,19 +78,6 @@ def _wait_for_eof(client: CardyClient, timeout: float = 3.0) -> None:
     raise AssertionError(
         f"Client {client.player_id!r} did not reach clean EOF within {timeout}s."
     )
-
-
-def _active_cardy_threads() -> list[threading.Thread]:
-    return [
-        t
-        for t in threading.enumerate()
-        if t.is_alive()
-        and (
-            t.name.startswith("cardy-server-")
-            or t.name.startswith("cardy-client-")
-            or t.name.startswith("cardy-gameover-")
-        )
-    ]
 
 
 class _SpyEngine:
@@ -294,7 +280,7 @@ def test_abrupt_so_linger_lobby_drop_promotes_host_and_keeps_server_alive() -> N
             assert s_bob["active_player_id"] == "player-2"
             assert engine.get_state().phase is GamePhase.PLAYING
 
-    assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+    assert wait_until(lambda: len(active_cardy_threads()) == 0)
 
 
 def test_midgame_so_linger_drop_and_second_disconnect_forfeit_close() -> None:
@@ -333,7 +319,7 @@ def test_midgame_so_linger_drop_and_second_disconnect_forfeit_close() -> None:
             # 1. Abrupt SO_LINGER drop of active player Alice (player-1)
             c1.reset_connection()
 
-            assert _wait_until(lambda: engine.removed_players == ["player-1"])
+            assert wait_until(lambda: engine.removed_players == ["player-1"])
             assert server.is_running is True
             assert lobby.phase is GamePhase.PLAYING
 
@@ -400,7 +386,7 @@ def test_midgame_so_linger_drop_and_second_disconnect_forfeit_close() -> None:
         assert lobby.phase is GamePhase.FINISHED
         assert engine.removed_players == ["player-1", "player-2"]
         assert go_coord.handled is True
-        assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+        assert wait_until(lambda: len(active_cardy_threads()) == 0)
     finally:
         if server.is_running:
             server.stop()
@@ -463,7 +449,7 @@ def test_normal_win_game_over_and_clean_close_via_router_defaults() -> None:
         assert router.game_over_coordinator.wait_for_shutdown(timeout=3.0)
         assert not server.is_running
         assert lobby.phase is GamePhase.FINISHED
-        assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+        assert wait_until(lambda: len(active_cardy_threads()) == 0)
     finally:
         if server.is_running:
             server.stop()
@@ -528,7 +514,7 @@ def test_multi_round_reset_mode_reuses_same_server_across_win_and_forfeit() -> N
             _wait_for_eof(c1)
             _wait_for_eof(c2)
 
-        assert _wait_until(lambda: len(reset_events) == 1)
+        assert wait_until(lambda: len(reset_events) == 1)
         assert server.is_running is True
         assert lobby.phase is GamePhase.LOBBY
         assert lobby.player_count == 0
@@ -554,7 +540,7 @@ def test_multi_round_reset_mode_reuses_same_server_across_win_and_forfeit() -> N
             assert go3["winner_username"] == "Carol"
             _wait_for_eof(c3)
 
-        assert _wait_until(lambda: len(reset_events) == 2)
+        assert wait_until(lambda: len(reset_events) == 2)
         assert server.is_running is True
         assert lobby.phase is GamePhase.LOBBY
         assert router.engine is created_engines[2]
@@ -579,7 +565,7 @@ def test_multi_round_reset_mode_reuses_same_server_across_win_and_forfeit() -> N
             _wait_for_eof(c5)
             _wait_for_eof(c6)
 
-    assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+    assert wait_until(lambda: len(active_cardy_threads()) == 0)
 
 
 def test_router_serializes_play_card_vs_disconnect() -> None:
@@ -630,12 +616,12 @@ def test_router_serializes_play_card_vs_disconnect() -> None:
             t_play.join(timeout=5.0)
             t_drop.join(timeout=5.0)
 
-            assert _wait_until(lambda: len(engine.removed_players) == 1)
-            assert _wait_until(lambda: len(engine.handled_actions) == 1)
+            assert wait_until(lambda: len(engine.removed_players) == 1)
+            assert wait_until(lambda: len(engine.handled_actions) == 1)
             assert engine.max_concurrent_calls == 1
             assert lobby.phase is GamePhase.PLAYING
 
-    assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+    assert wait_until(lambda: len(active_cardy_threads()) == 0)
 
 
 def test_reset_session_snapshots_connections_before_drain_delay() -> None:
@@ -650,7 +636,7 @@ def test_reset_session_snapshots_connections_before_drain_delay() -> None:
     with server:
         with CardyClient() as r1_client:
             r1_client.connect(server.host, server.port, "Round1Leftover")
-            assert _wait_until(lambda: server.connection_count == 1)
+            assert wait_until(lambda: server.connection_count == 1)
 
             reset_thread = threading.Thread(
                 target=lambda: go_coord.reset_session(
@@ -666,7 +652,7 @@ def test_reset_session_snapshots_connections_before_drain_delay() -> None:
             sock.settimeout(3.0)
             sock.connect((server.host, server.port))
             try:
-                assert _wait_until(lambda: server.connection_count == 2)
+                assert wait_until(lambda: server.connection_count == 2)
                 reset_thread.join(timeout=5.0)
                 _wait_for_eof(r1_client)
                 assert router.engine is fresh_engine
@@ -682,4 +668,4 @@ def test_reset_session_snapshots_connections_before_drain_delay() -> None:
             finally:
                 sock.close()
 
-    assert _wait_until(lambda: len(_active_cardy_threads()) == 0)
+    assert wait_until(lambda: len(active_cardy_threads()) == 0)
