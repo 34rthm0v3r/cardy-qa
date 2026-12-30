@@ -5,8 +5,6 @@ from __future__ import annotations
 import socket
 import threading
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
 from typing import Any
 
 import pytest
@@ -14,35 +12,7 @@ import pytest
 from cardy.networking.server import CardyServer, ClientConnection
 from cardy.protocol.framing import FrameReader, send_message
 from cardy.protocol.messages import MessageType, WireMessage, make_message
-from tests.tcp_helpers import enable_reset_on_close
-
-
-@contextmanager
-def raw_tcp_client(
-    host: str, port: int, timeout: float = 3.0
-) -> Iterator[tuple[socket.socket, FrameReader]]:
-    """Open a real loopback TCP socket + FrameReader for testing CardyServer."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.settimeout(timeout)
-    sock.connect((host, port))
-    reader = FrameReader()
-    try:
-        yield sock, reader
-    finally:
-        try:
-            sock.close()
-        except OSError:
-            pass
-
-
-def wait_until(predicate: Any, timeout: float = 3.0, interval: float = 0.01) -> bool:
-    """Poll *predicate* until truthy or *timeout* expires."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(interval)
-    return bool(predicate())
+from tests.tcp_helpers import enable_reset_on_close, raw_tcp_client, wait_until
 
 
 class _SendFailingSocket:

@@ -18,7 +18,7 @@ from cardy.contracts.engine import (
 )
 from cardy.contracts.errors import EngineError, InvalidActionError
 from cardy.networking.broadcaster import StateBroadcaster
-from cardy.networking.disconnect import DisconnectCoordinator
+from cardy.networking.disconnect import DisconnectCoordinator, broadcast_lobby_after_removal
 from cardy.networking.errors import ErrorResponder
 from cardy.networking.lobby import LobbyManager
 from cardy.networking.server import CardyServer, ClientConnection, DisconnectHandler
@@ -397,18 +397,7 @@ class GameSessionRouter:
                 if removed is None:
                     return
 
-                new_host_id = self._lobby.host_id
-                if new_host_id is not None:
-                    new_host = self._lobby.get_player(new_host_id)
-                    if new_host is not None:
-                        self._server.assign_player_identity(
-                            new_host.conn_id,
-                            new_host.player_id,
-                            new_host.username,
-                            is_host=True,
-                        )
-
-                self._broadcaster.broadcast_lobby()
+                broadcast_lobby_after_removal(self._server, self._lobby, self._broadcaster)
                 return
 
             if not conn.joined or conn.player_id is None:
@@ -418,20 +407,21 @@ class GameSessionRouter:
             if disconnect_handler is None:
                 return
 
+            coordinator = getattr(disconnect_handler, "__self__", None)
             if (
-                isinstance(getattr(disconnect_handler, "__self__", None), DisconnectCoordinator)
+                isinstance(coordinator, DisconnectCoordinator)
                 and getattr(disconnect_handler, "__func__", None)
                 is DisconnectCoordinator.handle_disconnect
             ):
-                bound_coordinator = disconnect_handler.__self__  # type: ignore[assignment]
-                game_over_result, game_over_handler = bound_coordinator._process_disconnect(
+                bound_coordinator = coordinator
+                game_over_result, game_over_handler = bound_coordinator.process_disconnect(
                     conn
                 )
             else:
                 custom_handler = disconnect_handler
 
         if bound_coordinator is not None:
-            bound_coordinator._dispatch_game_over(game_over_result, game_over_handler)
+            bound_coordinator.dispatch_game_over(game_over_result, game_over_handler)
         elif custom_handler is not None:
             custom_handler(conn)
 

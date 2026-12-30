@@ -203,13 +203,15 @@ def _drain_lobby_messages(
     *,
     latest_lobby: dict[str, Any] | None,
     output_fn: OutputFn,
+    first_timeout: float = 0,
 ) -> tuple[LobbyScreenResult | None, dict[str, Any] | None]:
-    """Drain all currently queued messages without blocking."""
+    """Optionally wait for one message, then drain any queued updates."""
     current_lobby = latest_lobby
     updated_lobby: dict[str, Any] | None = None
 
     while True:
-        msg = client.receive(timeout=0)
+        msg = client.receive(timeout=first_timeout)
+        first_timeout = 0
         if msg is None:
             if not client.is_connected:
                 output_fn("Disconnected from server while in lobby.")
@@ -318,192 +320,89 @@ def run_lobby_screen(
         dict(initial_lobby) if isinstance(initial_lobby, Mapping) else None
     )
 
-    try:
-        terminal, updated_lobby = _drain_lobby_messages(
-            client,
-            latest_lobby=latest_lobby,
+    def local_host() -> bool:
+        # The receiver thread may already know about a newer, queued snapshot.
+        if latest_lobby is not None and "host_id" in latest_lobby:
+            return client.player_id is not None and latest_lobby["host_id"] == client.player_id
+        return client.is_host
+
+    def render(is_host: bool) -> None:
+        render_lobby_screen(
+            latest_lobby if latest_lobby is not None else {"phase": "LOBBY", "players": []},
+            local_player_id=client.player_id,
+            is_host=is_host,
             output_fn=output_fn,
         )
-        if updated_lobby is not None:
-            latest_lobby = updated_lobby
-        if terminal is not None:
-            return terminal
 
-        if latest_lobby is None:
-            msg = client.receive(timeout=resolved_timeout)
-            if msg is None:
-                if not client.is_connected:
-                    output_fn("Disconnected from server while in lobby.")
-                    return LobbyScreenResult(
-                        started=False,
-                        disconnected=True,
-                        latest_lobby=latest_lobby,
-                    )
-            else:
-                terminal, new_lobby, _ = _handle_lobby_message(
-                    msg,
-                    client=client,
-                    latest_lobby=latest_lobby,
-                    output_fn=output_fn,
-                )
-                if new_lobby is not None:
-                    latest_lobby = new_lobby
-                if terminal is not None:
-                    return terminal
-
-                terminal, updated_lobby = _drain_lobby_messages(
-                    client,
-                    latest_lobby=latest_lobby,
-                    output_fn=output_fn,
-                )
-                if updated_lobby is not None:
-                    latest_lobby = updated_lobby
-                if terminal is not None:
-                    return terminal
-
-        is_host = bool(client.is_host)
-        if latest_lobby is not None:
-            render_lobby_screen(
-                latest_lobby,
-                local_player_id=client.player_id,
-                is_host=is_host,
-                output_fn=output_fn,
-            )
-        elif is_host:
-            render_lobby_screen(
-                {"phase": "LOBBY", "players": []},
-                local_player_id=client.player_id,
-                is_host=True,
-                output_fn=output_fn,
-            )
-
-        if not is_host:
-            while True:
-                msg = client.receive(timeout=resolved_timeout)
-                if msg is None:
-                    if not client.is_connected:
-                        output_fn("Disconnected from server while in lobby.")
-                        return LobbyScreenResult(
-                            started=False,
-                            disconnected=True,
-                            latest_lobby=latest_lobby,
-                        )
-                    continue
-
-                terminal, new_lobby, _ = _handle_lobby_message(
-                    msg,
-                    client=client,
-                    latest_lobby=latest_lobby,
-                    output_fn=output_fn,
-                )
-                if new_lobby is not None:
-                    latest_lobby = new_lobby
-                    render_lobby_screen(
-                        latest_lobby,
-                        local_player_id=client.player_id,
-                        is_host=False,
-                        output_fn=output_fn,
-                    )
-                if terminal is not None:
-                    return terminal
-
+    try:
+        redraw = True
         while True:
-            terminal, updated_lobby = _drain_lobby_messages(
+            # Guests wait for events. A lobby update can promote them to host.
+            wait = latest_lobby is None or (not redraw and not local_host())
+            terminal, update = _drain_lobby_messages(
                 client,
                 latest_lobby=latest_lobby,
                 output_fn=output_fn,
+                first_timeout=resolved_timeout if wait else 0,
             )
-            if updated_lobby is not None:
-                latest_lobby = updated_lobby
-                render_lobby_screen(
-                    latest_lobby,
-                    local_player_id=client.player_id,
-                    is_host=True,
-                    output_fn=output_fn,
-                )
             if terminal is not None:
                 return terminal
+            if update is not None:
+                latest_lobby = update
+                redraw = True
+            is_host = local_host()
+            if redraw and (latest_lobby is not None or is_host):
+                render(is_host)
+            redraw = False
+            if not is_host:
+                continue
 
             raw_cmd = input_fn("Lobby command (start/refresh/quit): ")
             cmd = raw_cmd.strip().lower()
-
-            terminal, updated_lobby = _drain_lobby_messages(
-                client,
-                latest_lobby=latest_lobby,
-                output_fn=output_fn,
+            terminal, update = _drain_lobby_messages(
+                client, latest_lobby=latest_lobby, output_fn=output_fn
             )
-            if updated_lobby is not None:
-                latest_lobby = updated_lobby
+            if update is not None:
+                latest_lobby = update
             if terminal is not None:
                 return terminal
-
             if cmd in _QUIT_COMMANDS:
                 output_fn("Leaving lobby.")
                 return LobbyScreenResult(
-                    started=False,
-                    quit_requested=True,
-                    latest_lobby=latest_lobby,
+                    started=False, quit_requested=True, latest_lobby=latest_lobby
                 )
 
-            if cmd in _REFRESH_COMMANDS:
-                render_lobby_screen(
-                    latest_lobby
-                    if latest_lobby is not None
-                    else {"phase": "LOBBY", "players": []},
-                    local_player_id=client.player_id,
-                    is_host=True,
-                    output_fn=output_fn,
+            # Input may have blocked while a newer server snapshot arrived.
+            if not local_host() or cmd in _REFRESH_COMMANDS:
+                redraw = True
+                continue
+            if update is not None:
+                render(True)
+            if cmd not in _START_COMMANDS:
+                output_fn(
+                    f"Invalid command {raw_cmd.strip()!r}. "
+                    "Enter 'start' to start the game, 'refresh' to refresh, or 'quit' to leave."
                 )
                 continue
 
-            if cmd in _START_COMMANDS:
-                if updated_lobby is not None:
-                    render_lobby_screen(
-                        updated_lobby,
-                        local_player_id=client.player_id,
-                        is_host=True,
-                        output_fn=output_fn,
-                    )
-                try:
-                    client.send_start_game()
-                except ClientError as exc:
-                    output_fn(f"Connection closed while starting game: {exc}")
-                    return LobbyScreenResult(
-                        started=False,
-                        disconnected=True,
-                        latest_lobby=latest_lobby,
-                    )
-
-                terminal, post_start_lobby = _wait_after_start_game(
-                    client,
-                    latest_lobby=latest_lobby,
-                    output_fn=output_fn,
-                    timeout=max(resolved_timeout, 0.5),
+            try:
+                client.send_start_game()
+            except ClientError as exc:
+                output_fn(f"Connection closed while starting game: {exc}")
+                return LobbyScreenResult(
+                    started=False, disconnected=True, latest_lobby=latest_lobby
                 )
-                if post_start_lobby is not None:
-                    latest_lobby = post_start_lobby
-                    if terminal is None:
-                        render_lobby_screen(
-                            latest_lobby,
-                            local_player_id=client.player_id,
-                            is_host=True,
-                            output_fn=output_fn,
-                        )
-                if terminal is not None:
-                    return terminal
-                continue
-
-            if updated_lobby is not None:
-                render_lobby_screen(
-                    updated_lobby,
-                    local_player_id=client.player_id,
-                    is_host=True,
-                    output_fn=output_fn,
-                )
-            output_fn(
-                f"Invalid command {raw_cmd.strip()!r}. "
-                "Enter 'start' to start the game, 'refresh' to refresh, or 'quit' to leave."
+            terminal, update = _wait_after_start_game(
+                client,
+                latest_lobby=latest_lobby,
+                output_fn=output_fn,
+                timeout=max(resolved_timeout, 0.5),
             )
+            if terminal is not None:
+                return terminal
+            if update is not None:
+                latest_lobby = update
+                redraw = True
     except (EOFError, KeyboardInterrupt):
         output_fn("\nLeaving lobby.")
         return LobbyScreenResult(

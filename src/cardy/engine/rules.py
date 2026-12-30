@@ -37,6 +37,7 @@ from cardy.contracts.engine import (
 from cardy.contracts.errors import (
     InvalidActionError,
     InvalidCardError,
+    InvalidConfigError,
     OutOfTurnError,
     PlayerNotFoundError,
 )
@@ -114,6 +115,15 @@ def play_card(state: GameState, player_id: str, card_id: str) -> GameState:
     return handle_action(state, action, DEFAULT_HOOKS)
 
 
+def _hook_state(name: str, result: object) -> GameState:
+    """Keep an invalid callback result out of the adapter's current state."""
+    if not isinstance(result, GameState):
+        raise InvalidConfigError(
+            f"Hook '{name}' must return GameState, got {type(result).__name__}."
+        )
+    return result
+
+
 def handle_action(state: GameState, action: GameAction, hooks: HookSet) -> GameState:
     """Run *action* through the generic checks and the five rules hooks.
 
@@ -150,13 +160,15 @@ def handle_action(state: GameState, action: GameAction, hooks: HookSet) -> GameS
         _check_play_cards(state.players[player_idx], action)
 
     hooks.validate_action(state, action)
-    applied = hooks.apply_action(state, action)
-    applied = replace(applied, last_action=_last_action(state, action))
-    if action.action_type == ACTION_PLAY:
-        applied = replace(applied, turn_number=applied.turn_number + 1)
-    checked = hooks.check_end(applied)
+    applied = _hook_state("apply_action", hooks.apply_action(state, action))
+    applied = replace(
+        applied,
+        last_action=_last_action(state, action),
+        turn_number=applied.turn_number + int(action.action_type == ACTION_PLAY),
+    )
+    checked = _hook_state("check_end", hooks.check_end(applied))
     if checked.phase is GamePhase.PLAYING:
-        return hooks.next_turn(checked, action)
+        return _hook_state("next_turn", hooks.next_turn(checked, action))
     return checked
 
 
@@ -336,8 +348,10 @@ def remove_player_with_hooks(
     updated = _remove_generic(state, player_id)
     if state.phase is not GamePhase.PLAYING:
         return updated
-    fixed = hooks.on_player_removed(state, updated, player_id)
-    return hooks.check_end(fixed)
+    fixed = _hook_state(
+        "on_player_removed", hooks.on_player_removed(state, updated, player_id)
+    )
+    return _hook_state("check_end", hooks.check_end(fixed))
 
 
 def _remove_generic(state: GameState, player_id: str) -> GameState:

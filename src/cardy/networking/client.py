@@ -163,8 +163,9 @@ class CardyClient:
 
     @property
     def is_host(self) -> bool:
-        """Whether this client was granted host privileges."""
-        return self._is_host
+        """Host role from WELCOME or the latest server lobby update."""
+        with self._state_lock:
+            return self._is_host
 
     def connect(
         self,
@@ -443,6 +444,12 @@ class CardyClient:
                         disconnect_reason = ConnectionClosedError("Server closed connection.")
                     break
                 msg = parse_message(raw)
+                if msg.type is MessageType.LOBBY_UPDATE and "host_id" in msg.payload:
+                    # Publish the role before making this snapshot observable.
+                    with self._state_lock:
+                        if self._sock is not sock:
+                            break
+                        self._is_host = self._player_id == msg.payload["host_id"]
                 self._incoming.put(msg)
                 if self._on_message is not None:
                     try:
