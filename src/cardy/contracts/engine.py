@@ -37,7 +37,9 @@ CUSTOM_STATE_PASSED_PLAYERS = "passed_player_ids"
 
 def _deep_freeze(value: Any) -> Any:
     if isinstance(value, Mapping):
-        return MappingProxyType({k: _deep_freeze(v) for k, v in value.items()})
+        return MappingProxyType(
+            {_deep_freeze(k): _deep_freeze(v) for k, v in value.items()}
+        )
     if isinstance(value, (list, tuple)):
         return tuple(_deep_freeze(v) for v in value)
     if isinstance(value, (set, frozenset)):
@@ -45,21 +47,20 @@ def _deep_freeze(value: Any) -> Any:
             return frozenset(_deep_freeze(v) for v in value)
         except TypeError as exc:
             raise TypeError(f"cannot freeze set item: {exc}") from exc
-    try:
-        hash(value)
-    except TypeError:
-        raise TypeError(
-            f"cannot freeze unhashable mutable value of type {type(value).__name__}"
-        ) from None
-    return value
+    # A hashable instance can still carry mutable attributes. Require exact
+    # built-in scalar types, including for keys and items inside containers.
+    if value is None or type(value) in (bool, int, float, complex, str, bytes):
+        return value
+    raise TypeError(f"cannot freeze value of type {type(value).__name__}")
 
 
 def freeze_custom_state(mapping: Mapping[str, Any]) -> Mapping[str, Any]:
     """Return a deep-frozen, read-only copy of *mapping*.
 
     Mappings become ``MappingProxyType`` over a copy, lists and tuples become
-    tuples, sets become frozensets, recursively. Other unhashable values
-    (e.g. ``bytearray``) raise ``TypeError``. States expose ``custom_state`` as such a mapping.
+    tuples, and sets become frozensets. Keys and values may contain None,
+    bool, int, float, complex, str and bytes. Convert custom objects to these
+    types before storing them. Unsupported values raise ``TypeError``.
     """
     return _deep_freeze(mapping)
 

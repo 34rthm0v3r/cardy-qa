@@ -132,3 +132,33 @@ def test_freeze_rejects_unhashable_mutable_values() -> None:
         contracts.freeze_custom_state({"b": bytearray(b"x")})
     with pytest.raises(TypeError):
         contracts.freeze_custom_state({"s": {1}, "o": [bytearray()]})
+
+
+def test_mutable_hashable_objects_are_rejected_even_as_nested_keys():
+    class Mutable:
+        def __init__(self):
+            self.items = []
+
+    obj = Mutable()
+    for data in ({"k": [obj]}, {"k": {obj}}, {"k": {(obj,): "test"}}):
+        with pytest.raises(TypeError, match="Mutable"):
+            contracts.freeze_custom_state(data)
+        with pytest.raises(TypeError, match="Mutable"):
+            GameAction("p1", "play", data)
+
+
+def test_primitive_subclasses_can_have_mutable_attributes():
+    class CustomText(str):
+        pass
+
+    value = CustomText("label")
+    value.items = []
+    with pytest.raises(TypeError, match="CustomText"):
+        contracts.freeze_custom_state({"label": value})
+
+
+def test_freeze_keeps_supported_scalar_values_and_nested_keys():
+    data = {"k": {(1, 2): [True, None, 3.5, "text", b"bytes"]}}
+    frozen = contracts.freeze_custom_state(data)
+    data["k"][(1, 2)].clear()
+    assert frozen["k"][(1, 2)] == (True, None, 3.5, "text", b"bytes")
