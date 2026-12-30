@@ -115,8 +115,7 @@ def _start_host_session(
 ) -> StartScreenResult:
     if engine_factory is None:
         raise StartScreenError(
-            "Hosting a game requires a GameEngineProtocol engine_factory "
-            "(Core Engine #2-#15 is decoupled/external)."
+            "Hosting a game requires a GameEngineProtocol engine_factory."
         )
     if not callable(engine_factory):
         raise StartScreenError("engine_factory must be callable.")
@@ -214,8 +213,7 @@ def host_game(
     """Load a JSON config, launch a local server/router, and connect as host."""
     if engine_factory is None:
         raise StartScreenError(
-            "Hosting a game requires a GameEngineProtocol engine_factory "
-            "(Core Engine #2-#15 is decoupled/external)."
+            "Hosting a game requires a GameEngineProtocol engine_factory."
         )
     if not callable(engine_factory):
         raise StartScreenError("engine_factory must be callable.")
@@ -330,8 +328,7 @@ def _run_host_flow(
 ) -> StartScreenResult | None:
     if engine_factory is None:
         output_fn(
-            "Error: Hosting a game requires a GameEngineProtocol engine_factory "
-            "(Core Engine #2-#15 is decoupled/external)."
+            "Error: Hosting a game requires a GameEngineProtocol engine_factory."
         )
         return None
     if not callable(engine_factory):
@@ -397,13 +394,12 @@ def _run_host_flow(
                 connect_timeout=connect_timeout,
                 on_server_started=_announce_server,
             )
-        except (
-            StartScreenError,
-            ClientError,
-            InvalidConfigError,
-            ValueError,
-            OSError,
-        ) as exc:
+        except InvalidConfigError as exc:
+            output_fn(f"Error starting host session: {exc}")
+            config = _prompt_config(input_fn, output_fn)
+            if config is None:
+                return None
+        except (StartScreenError, ClientError, ValueError, OSError) as exc:
             output_fn(f"Error starting host session: {exc}")
 
 

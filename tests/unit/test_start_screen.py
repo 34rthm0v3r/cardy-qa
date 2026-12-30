@@ -15,6 +15,7 @@ import pytest
 from cardy.contracts.config import GameConfig
 from cardy.contracts.engine import GamePhase
 from cardy.networking.client import CardyClient, ClientError
+from cardy.networking.server import CardyServer
 from cardy.networking.shutdown import ShutdownMode
 from cardy.protocol.messages import MessageType, WireMessage
 from cardy.ui.start_screen import (
@@ -324,8 +325,6 @@ def test_host_flow_binds_wildcard_and_stops_server_if_client_connect_fails(
         timeout: float = 5.0,
     ) -> WireMessage:
         raise ClientError("Simulated handshake failure", code="SIMULATED_FAIL")
-
-    from cardy.networking.server import CardyServer
 
     original_start = CardyServer.start
 
@@ -652,3 +651,41 @@ def test_start_host_session_connects_host_before_on_server_started_preventing_lo
 
     for attempt in range(3):
         run_trial(attempt)
+
+
+def test_bad_hook_then_valid_file_keeps_username_and_retries_bind_separately(
+    tmp_path, monkeypatch
+):
+    from cardy.engine.adapter import make_engine
+
+    good = _write_config_file(tmp_path / "good.json")
+    payload = json.loads(good.read_text())
+    payload["hooks"] = {"check_end": "cardy.engine.default_hooks:apply_action"}
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps(payload))
+    start = CardyServer.start
+    attempts = 0
+
+    def start_after_retry(server):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise OSError("address unavailable")
+        start(server)
+
+    monkeypatch.setattr(CardyServer, "start", start_after_retry)
+    read, output = _make_scripted_io(
+        ["host", str(bad), "Ada", "", "", str(good), "", "", "", ""]
+    )
+    result = run_start_screen(engine_factory=make_engine, input_fn=read, output_fn=output.append)
+    assert result is not None
+    try:
+        assert result.username == "Ada"
+        assert result.config == GameConfig.from_json_file(good)
+        assert result.client.is_host
+        assert attempts == 2
+        assert sum("Enter game config" in line for line in output) == 2
+        assert any("address unavailable" in line for line in output)
+    finally:
+        result.client.close()
+        result.server.stop()
