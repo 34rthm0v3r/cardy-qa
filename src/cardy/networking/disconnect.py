@@ -22,6 +22,17 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def broadcast_lobby_after_removal(
+    server: CardyServer, lobby: LobbyManager, broadcaster: StateBroadcaster
+) -> None:
+    """Reflect a promotion on the server before publishing the new lobby."""
+    host_id = lobby.host_id
+    host = lobby.get_player(host_id) if host_id is not None else None
+    if host is not None:
+        server.assign_player_identity(host.conn_id, host.player_id, host.username, is_host=True)
+    broadcaster.broadcast_lobby()
+
+
 class DisconnectCoordinator:
     """Thread-safe coordinator removing disconnected players and broadcasting updates.
 
@@ -121,10 +132,10 @@ class DisconnectCoordinator:
 
     def handle_disconnect(self, conn: ClientConnection) -> None:
         """Remove a disconnected connection from the lobby or active game."""
-        game_over_result, handler_to_call = self._process_disconnect(conn)
-        self._dispatch_game_over(game_over_result, handler_to_call)
+        game_over_result, handler_to_call = self.process_disconnect(conn)
+        self.dispatch_game_over(game_over_result, handler_to_call)
 
-    def _process_disconnect(
+    def process_disconnect(
         self, conn: ClientConnection
     ) -> tuple[EngineResult | None, GameOverNotifier | None]:
         """Run locked disconnect cleanup and return pending ``GAME_OVER`` dispatch info."""
@@ -137,7 +148,7 @@ class DisconnectCoordinator:
                 removed = self._lobby.remove_by_conn(conn.conn_id)
                 if removed is None:
                     return None, None
-                self._sync_lobby_host_and_broadcast_locked()
+                broadcast_lobby_after_removal(self._server, self._lobby, self._broadcaster)
                 return None, None
 
             if phase == GamePhase.FINISHED:
@@ -176,7 +187,7 @@ class DisconnectCoordinator:
                 removed = self._lobby.remove_player(player_id)
                 if removed is None:
                     return None
-                self._sync_lobby_host_and_broadcast_locked()
+                broadcast_lobby_after_removal(self._server, self._lobby, self._broadcaster)
                 return None
 
             if phase == GamePhase.FINISHED:
@@ -199,21 +210,8 @@ class DisconnectCoordinator:
                 self._broadcaster.broadcast_state(result.state)
                 return result
 
-        self._dispatch_game_over(game_over_result, handler_to_call)
+        self.dispatch_game_over(game_over_result, handler_to_call)
         return game_over_result
-
-    def _sync_lobby_host_and_broadcast_locked(self) -> None:
-        new_host_id = self._lobby.host_id
-        if new_host_id is not None:
-            new_host = self._lobby.get_player(new_host_id)
-            if new_host is not None:
-                self._server.assign_player_identity(
-                    new_host.conn_id,
-                    new_host.player_id,
-                    new_host.username,
-                    is_host=True,
-                )
-        self._broadcaster.broadcast_lobby()
 
     def _remove_from_engine_locked(self, player_id: str) -> EngineResult | None:
         try:
@@ -233,11 +231,12 @@ class DisconnectCoordinator:
             )
             return None
 
-    def _dispatch_game_over(
+    def dispatch_game_over(
         self,
         result: EngineResult | None,
         handler: GameOverNotifier | None,
     ) -> None:
+        """Notify outside the session lock so shutdown can join worker threads."""
         if result is None:
             return
         if handler is not None:

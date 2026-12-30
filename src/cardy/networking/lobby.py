@@ -343,7 +343,7 @@ class LobbyManager:
                 self._by_conn[promoted.conn_id] = promoted
 
     def to_lobby_payload(self) -> dict[str, Any]:
-        """Build a ``LOBBY_UPDATE`` wire payload matching ``PROJECT.md``."""
+        """Build a ``LOBBY_UPDATE`` snapshot with the current host and players."""
         with self._lock:
             return {
                 "phase": self._phase.value,
