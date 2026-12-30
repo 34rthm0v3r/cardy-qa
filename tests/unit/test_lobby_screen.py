@@ -687,3 +687,29 @@ def test_host_rechecks_role_after_blocking_on_input():
     result = run_lobby_screen(client, command, display, initial_lobby=_sample_lobby_payload())
     assert result.disconnected
     assert not client.is_connected
+
+
+def test_promotion_during_render_waits_for_new_snapshot_before_prompt():
+    client = _StubLobbyClient(player_id="player-2", is_host=False)
+    shown = []
+
+    def display(text):
+        shown.append(text)
+        if "Waiting for host" in text:
+            client.is_host = True
+            client.push_message(
+                MessageType.LOBBY_UPDATE,
+                _sample_lobby_payload(
+                    host_id="player-2",
+                    players=[{"player_id": "player-2", "username": "Bob", "is_host": True}],
+                ),
+            )
+
+    def command(prompt):
+        assert "Bob (player-2) [HOST] (you)" in shown[-1]
+        assert "Start Game" in shown[-1]
+        return "quit"
+
+    result = run_lobby_screen(client, command, display, initial_lobby=_sample_lobby_payload())
+    assert result.quit_requested
+    assert result.latest_lobby["host_id"] == "player-2"
