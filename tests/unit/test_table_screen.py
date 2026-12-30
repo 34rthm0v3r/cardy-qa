@@ -350,27 +350,28 @@ def test_integration_with_real_serializer_and_fake_game_state() -> None:
     assert "Reason: empty_hand" in notice
 
 
-def test_format_card_label_rank_suit_and_fallbacks() -> None:
-    assert format_card_label({"card_id": "c1", "rank": "10", "suit": "spades"}) == "10S"
-    assert format_card_label({"card_id": "c2", "rank": "A", "suit": "hearts"}) == "AH"
+def test_card_label_comes_only_from_display_metadata_or_id() -> None:
+    card = {"card_id": "c1", "rank": "10", "suit": "spades", "color": "amber"}
+    assert format_card_label(card) == "c1"
+    assert format_card_label(dict(card, label="  Moon ")) == "Moon"
     assert format_card_label({"card_id": "card-001"}) == "card-001"
-    assert format_card_label({"card_id": "c3", "rank": "K"}) == "c3"
-    assert format_card_label({"card_id": "c4", "rank": 5, "suit": "clubs"}) == "c4"
+    for label in ("", "  ", None, 5):
+        assert format_card_label(dict(card, label=label)) == "c1"
 
 
-def test_format_table_screen_uses_rank_suit_labels_in_hand_and_top_card() -> None:
+def test_format_table_screen_uses_labels_in_hand_and_top_card() -> None:
     payload = _sample_state_payload(hand_ids=["c1", "c2"])
     payload["you"]["hand"] = [
-        {"card_id": "c1", "rank": "10", "suit": "spades"},
-        {"card_id": "c2", "rank": "Q", "suit": "diamonds"},
+        {"card_id": "c1", "label": "Moon"},
+        {"card_id": "c2", "label": "Sun"},
     ]
-    payload["table"]["top_card"] = {"card_id": "c9", "rank": "3", "suit": "clubs"}
+    payload["table"]["top_card"] = {"card_id": "c9", "label": "Star"}
 
     rendered = format_table_screen(payload)
 
-    assert "  1. 10S" in rendered
-    assert "  2. QD" in rendered
-    assert "Top Card: 3C" in rendered
+    assert "  1. Moon" in rendered
+    assert "  2. Sun" in rendered
+    assert "Top Card: Star" in rendered
     assert resolve_card_selection("2", extract_hand_card_ids(payload)) == "c2"
     assert resolve_card_selection("c1", extract_hand_card_ids(payload)) == "c1"
 
@@ -386,12 +387,12 @@ def test_last_action_line_none_play_and_pass() -> None:
         "player_id": "p1",
         "username": "Alice",
         "action_type": "play",
-        "cards": [{"card_id": "c1", "rank": "10", "suit": "spades"}],
+        "cards": [{"card_id": "c1", "label": "10S"}],
     }
     assert "Last Action: Alice played 10S" in format_table_screen(payload)
 
     payload["last_action"]["cards"].append(
-        {"card_id": "c2", "rank": "J", "suit": "hearts"}
+        {"card_id": "c2", "label": "JH"}
     )
     assert "Last Action: Alice played 10S, JH" in format_table_screen(payload)
 
@@ -438,9 +439,9 @@ def test_last_action_line_joins_several_mixed_cards() -> None:
         "username": "Carol",
         "action_type": "play",
         "cards": [
-            {"card_id": "c1", "rank": "9", "suit": "hearts"},
+            {"card_id": "c1", "label": "9H"},
             {"card_id": "blank-1"},
-            {"card_id": "c3", "rank": "9", "suit": "spades"},
+            {"card_id": "c3", "label": "9S"},
         ],
     }
 
@@ -450,9 +451,9 @@ def test_last_action_line_joins_several_mixed_cards() -> None:
 def test_hand_and_top_card_mix_blank_and_attribute_cards() -> None:
     payload = _sample_state_payload(hand_ids=["c1", "card-002", "c3"])
     payload["you"]["hand"] = [
-        {"card_id": "c1", "rank": "A", "suit": "spades"},
+        {"card_id": "c1", "label": "AS"},
         {"card_id": "card-002"},
-        {"card_id": "c3", "rank": "2", "suit": "clubs"},
+        {"card_id": "c3", "label": "2C"},
     ]
     payload["table"]["top_card"] = {"card_id": "card-009"}
 
@@ -481,8 +482,8 @@ def test_passed_markers_for_several_opponents_leave_local_line_unmarked() -> Non
 
 def test_resolve_card_selection_accepts_label_case_insensitively() -> None:
     hand = [
-        {"card_id": "c-1", "rank": "10", "suit": "spades"},
-        {"card_id": "c-2", "rank": "K", "suit": "hearts"},
+        {"card_id": "c-1", "label": "10S"},
+        {"card_id": "c-2", "label": "KH"},
     ]
     payload = {"you": {"hand": hand}}
     ids = extract_hand_card_ids(payload)

@@ -57,8 +57,8 @@ class Card:
     Card ids are non-numeric strings such as ``"card-001"``. An all-digit id
     would clash with the console UI, which lets a player pick a card by index.
 
-    ``attributes`` holds string attributes such as ``{"rank": "10", "suit":
-    "spades"}``. It is copied into a read-only mapping, so later changes to the
+    ``attributes`` holds string attributes such as ``{"label": "Moon"}``.
+    It is copied into a read-only mapping, so later changes to the
     caller's dict never reach the card. A blank card has no attributes.
     ``to_dict()`` returns ``{"card_id": ..., **attributes}``.
     """

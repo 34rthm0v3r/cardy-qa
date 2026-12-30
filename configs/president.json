@@ -10,211 +10,263 @@
   "deck": [
     {
       "rank": "2",
-      "suit": "clubs"
+      "suit": "clubs",
+      "label": "2C"
     },
     {
       "rank": "3",
-      "suit": "clubs"
+      "suit": "clubs",
+      "label": "3C"
     },
     {
       "rank": "4",
-      "suit": "clubs"
+      "suit": "clubs",
+      "label": "4C"
     },
     {
       "rank": "5",
-      "suit": "clubs"
+      "suit": "clubs",
+      "label": "5C"
     },
     {
       "rank": "6",
-      "suit": "clubs"
+      "suit": "clubs",
+      "label": "6C"
     },
     {
       "rank": "7",
-      "suit": "clubs"
+      "suit": "clubs",
+      "label": "7C"
     },
     {
       "rank": "8",
-      "suit": "clubs"
+      "suit": "clubs",
+      "label": "8C"
     },
     {
       "rank": "9",
-      "suit": "clubs"
+      "suit": "clubs",
+      "label": "9C"
     },
     {
       "rank": "10",
-      "suit": "clubs"
+      "suit": "clubs",
+      "label": "10C"
     },
     {
       "rank": "J",
-      "suit": "clubs"
+      "suit": "clubs",
+      "label": "JC"
     },
     {
       "rank": "Q",
-      "suit": "clubs"
+      "suit": "clubs",
+      "label": "QC"
     },
     {
       "rank": "K",
-      "suit": "clubs"
+      "suit": "clubs",
+      "label": "KC"
     },
     {
       "rank": "A",
-      "suit": "clubs"
+      "suit": "clubs",
+      "label": "AC"
     },
     {
       "rank": "2",
-      "suit": "diamonds"
+      "suit": "diamonds",
+      "label": "2D"
     },
     {
       "rank": "3",
-      "suit": "diamonds"
+      "suit": "diamonds",
+      "label": "3D"
     },
     {
       "rank": "4",
-      "suit": "diamonds"
+      "suit": "diamonds",
+      "label": "4D"
     },
     {
       "rank": "5",
-      "suit": "diamonds"
+      "suit": "diamonds",
+      "label": "5D"
     },
     {
       "rank": "6",
-      "suit": "diamonds"
+      "suit": "diamonds",
+      "label": "6D"
     },
     {
       "rank": "7",
-      "suit": "diamonds"
+      "suit": "diamonds",
+      "label": "7D"
     },
     {
       "rank": "8",
-      "suit": "diamonds"
+      "suit": "diamonds",
+      "label": "8D"
     },
     {
       "rank": "9",
-      "suit": "diamonds"
+      "suit": "diamonds",
+      "label": "9D"
     },
     {
       "rank": "10",
-      "suit": "diamonds"
+      "suit": "diamonds",
+      "label": "10D"
     },
     {
       "rank": "J",
-      "suit": "diamonds"
+      "suit": "diamonds",
+      "label": "JD"
     },
     {
       "rank": "Q",
-      "suit": "diamonds"
+      "suit": "diamonds",
+      "label": "QD"
     },
     {
       "rank": "K",
-      "suit": "diamonds"
+      "suit": "diamonds",
+      "label": "KD"
     },
     {
       "rank": "A",
-      "suit": "diamonds"
+      "suit": "diamonds",
+      "label": "AD"
     },
     {
       "rank": "2",
-      "suit": "hearts"
+      "suit": "hearts",
+      "label": "2H"
     },
     {
       "rank": "3",
-      "suit": "hearts"
+      "suit": "hearts",
+      "label": "3H"
     },
     {
       "rank": "4",
-      "suit": "hearts"
+      "suit": "hearts",
+      "label": "4H"
     },
     {
       "rank": "5",
-      "suit": "hearts"
+      "suit": "hearts",
+      "label": "5H"
     },
     {
       "rank": "6",
-      "suit": "hearts"
+      "suit": "hearts",
+      "label": "6H"
     },
     {
       "rank": "7",
-      "suit": "hearts"
+      "suit": "hearts",
+      "label": "7H"
     },
     {
       "rank": "8",
-      "suit": "hearts"
+      "suit": "hearts",
+      "label": "8H"
     },
     {
       "rank": "9",
-      "suit": "hearts"
+      "suit": "hearts",
+      "label": "9H"
     },
     {
       "rank": "10",
-      "suit": "hearts"
+      "suit": "hearts",
+      "label": "10H"
     },
     {
       "rank": "J",
-      "suit": "hearts"
+      "suit": "hearts",
+      "label": "JH"
     },
     {
       "rank": "Q",
-      "suit": "hearts"
+      "suit": "hearts",
+      "label": "QH"
     },
     {
       "rank": "K",
-      "suit": "hearts"
+      "suit": "hearts",
+      "label": "KH"
     },
     {
       "rank": "A",
-      "suit": "hearts"
+      "suit": "hearts",
+      "label": "AH"
     },
     {
       "rank": "2",
-      "suit": "spades"
+      "suit": "spades",
+      "label": "2S"
     },
     {
       "rank": "3",
-      "suit": "spades"
+      "suit": "spades",
+      "label": "3S"
     },
     {
       "rank": "4",
-      "suit": "spades"
+      "suit": "spades",
+      "label": "4S"
     },
     {
       "rank": "5",
-      "suit": "spades"
+      "suit": "spades",
+      "label": "5S"
     },
     {
       "rank": "6",
-      "suit": "spades"
+      "suit": "spades",
+      "label": "6S"
     },
     {
       "rank": "7",
-      "suit": "spades"
+      "suit": "spades",
+      "label": "7S"
     },
     {
       "rank": "8",
-      "suit": "spades"
+      "suit": "spades",
+      "label": "8S"
     },
     {
       "rank": "9",
-      "suit": "spades"
+      "suit": "spades",
+      "label": "9S"
     },
     {
       "rank": "10",
-      "suit": "spades"
+      "suit": "spades",
+      "label": "10S"
     },
     {
       "rank": "J",
-      "suit": "spades"
+      "suit": "spades",
+      "label": "JS"
     },
     {
       "rank": "Q",
-      "suit": "spades"
+      "suit": "spades",
+      "label": "QS"
     },
     {
       "rank": "K",
-      "suit": "spades"
+      "suit": "spades",
+      "label": "KS"
     },
     {
       "rank": "A",
-      "suit": "spades"
+      "suit": "spades",
+      "label": "AS"
     }
   ],
   "hooks": {
