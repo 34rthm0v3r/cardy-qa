@@ -320,11 +320,17 @@ def run_lobby_screen(
         dict(initial_lobby) if isinstance(initial_lobby, Mapping) else None
     )
 
-    def render() -> None:
+    def local_host() -> bool:
+        # The receiver thread may already know about a newer, queued snapshot.
+        if latest_lobby is not None and "host_id" in latest_lobby:
+            return client.player_id is not None and latest_lobby["host_id"] == client.player_id
+        return client.is_host
+
+    def render(is_host: bool) -> None:
         render_lobby_screen(
             latest_lobby if latest_lobby is not None else {"phase": "LOBBY", "players": []},
             local_player_id=client.player_id,
-            is_host=client.is_host,
+            is_host=is_host,
             output_fn=output_fn,
         )
 
@@ -332,7 +338,7 @@ def run_lobby_screen(
         redraw = True
         while True:
             # Guests wait for events. A lobby update can promote them to host.
-            wait = latest_lobby is None or (not redraw and not client.is_host)
+            wait = latest_lobby is None or (not redraw and not local_host())
             terminal, update = _drain_lobby_messages(
                 client,
                 latest_lobby=latest_lobby,
@@ -344,10 +350,11 @@ def run_lobby_screen(
             if update is not None:
                 latest_lobby = update
                 redraw = True
-            if redraw and (latest_lobby is not None or client.is_host):
-                render()
+            is_host = local_host()
+            if redraw and (latest_lobby is not None or is_host):
+                render(is_host)
             redraw = False
-            if not client.is_host:
+            if not is_host:
                 continue
 
             raw_cmd = input_fn("Lobby command (start/refresh/quit): ")
@@ -366,11 +373,11 @@ def run_lobby_screen(
                 )
 
             # Input may have blocked while a newer server snapshot arrived.
-            if not client.is_host or cmd in _REFRESH_COMMANDS:
+            if not local_host() or cmd in _REFRESH_COMMANDS:
                 redraw = True
                 continue
             if update is not None:
-                render()
+                render(True)
             if cmd not in _START_COMMANDS:
                 output_fn(
                     f"Invalid command {raw_cmd.strip()!r}. "
