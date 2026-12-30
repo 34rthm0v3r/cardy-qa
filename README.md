@@ -197,6 +197,7 @@ Not implemented: playing several cards at once, President/Scum roles, and card e
   "max_players": 4,
   "end_condition": "empty_hand",
   "max_turns": null,
+  "turn_view": "cardy.engine.default_hooks:turn_view",
   "shuffle_seed": null
 }
 ```
@@ -220,6 +221,26 @@ pytest
 ```
 
 ---
+
+## Experimental turn view
+
+This branch proposes one optional JSON field, `turn_view`, with the same
+`module.path:callable` syntax as a rule hook. Newer example configs use this
+field and require the matching host. Older configs can still be loaded. Without a label their cards display by ID.
+
+The host calls the function with an immutable state. Return a
+`cardy.contracts.view.TurnView` with the active player's tuple of action names,
+optional public text fields and optional tuples of tags keyed by player ID.
+List actions that have a legal move right now. Keep the callback pure. It can run more than once per turn. Only
+publish information intended for every player in the public fields and tags.
+
+The server checks whose turn it is and the current action list. Extra verbs
+also require game-specific validation and application hooks. The validator
+checks the entire extra payload, including any choice values. Extra verbs run
+the normal turn hook and do not increment the played-card counter. Use
+`send_action(name, payload)` for parameters. The console offers simple commands
+and accepts a deck's `label` attribute. A pending-choice UI is outside this
+prototype. See `tests/integration/test_turn_view.py` for a two-client example.
 
 ## License
 

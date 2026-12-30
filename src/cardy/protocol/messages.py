@@ -11,7 +11,7 @@ from typing import Any
 class MessageType(str, Enum):
     """Supported client-server wire protocol message types.
 
-    ``ACTION`` (client -> server) is the unified play/pass message::
+    ``ACTION`` (client -> server) carries a game action::
 
         {"type": "ACTION", "payload": {"action_type": "play",
                                        "payload": {"card_ids": ["card-001"]}}}
@@ -23,6 +23,10 @@ class MessageType(str, Enum):
 
     ``GAME_OVER`` may include the same public ``last_action`` for a terminal
     play. Older servers and disconnect endings omit it.
+
+    A game can advertise ``available_actions`` (verb names) to the active
+    player, plus public string fields under ``public_state`` and seat ``tags``.
+    An extra verb uses the same envelope. Its payload is private to the server.
 
     ``PLAY_CARD`` is deprecated in favour of ``ACTION`` but still accepted.
     """

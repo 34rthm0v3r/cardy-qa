@@ -14,6 +14,7 @@ from cardy.contracts.engine import (
     GameStateProtocol,
 )
 from cardy.contracts.errors import PlayerNotFoundError
+from cardy.contracts.view import TurnView
 
 
 def _ensure_json_serializable(payload: dict[str, Any]) -> dict[str, Any]:
@@ -70,6 +71,12 @@ def serialize_state_for_player(
     player ID, winner ID, and only card counts for all players (never exposing
     any opponent's hand or card IDs).
     """
+    return _player_payload(state, viewer_player_id, getattr(state, "turn_view", None))
+
+
+def _player_payload(
+    state: GameStateProtocol, viewer_player_id: str, view: TurnView | None
+) -> dict[str, Any]:
     viewer = None
     for player in state.players:
         if player.player_id == viewer_player_id:
@@ -88,6 +95,7 @@ def serialize_state_for_player(
     top_card_obj = state.table.top_card
     top_card = serialize_card(top_card_obj) if top_card_obj is not None else None
 
+    # Keep the legacy flag independent of game-defined tag text.
     passed_ids = _passed_player_ids(state)
 
     payload: dict[str, Any] = {
@@ -116,6 +124,12 @@ def serialize_state_for_player(
         },
         "last_action": serialize_last_action(getattr(state, "last_action", None)),
     }
+    if view is not None:
+        if viewer.player_id == state.active_player_id:
+            payload["available_actions"] = list(view.available_actions)
+        payload["public_state"] = dict(view.public_state)
+        for player in payload["players"]:
+            player["tags"] = list(view.player_tags.get(player["player_id"], ()))
     return _ensure_json_serializable(payload)
 
 
@@ -123,8 +137,9 @@ def serialize_state_per_player(
     state: GameStateProtocol,
 ) -> dict[str, dict[str, Any]]:
     """Build player-specific ``STATE_UPDATE`` payloads keyed by ``player_id``."""
+    view = getattr(state, "turn_view", None)
     return {
-        player.player_id: serialize_state_for_player(state, player.player_id)
+        player.player_id: _player_payload(state, player.player_id, view)
         for player in state.players
     }
 

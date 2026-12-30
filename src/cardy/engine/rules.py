@@ -131,8 +131,8 @@ def handle_action(state: GameState, action: GameAction, hooks: HookSet) -> GameS
 
     1. Generic checks, first error wins: phase is not ``PLAYING`` ->
        ``InvalidActionError``; unknown player -> ``PlayerNotFoundError``; not
-       the active player -> ``OutOfTurnError``; ``action_type`` is not
-       ``play`` or ``pass`` -> ``InvalidActionError``; for ``play``,
+       the active player -> ``OutOfTurnError``; unregistered extension
+       -> ``InvalidActionError``; for ``play``,
        ``card_ids`` is not a non-empty list of unique non-empty strings that
        are all in the hand -> ``InvalidCardError``.
     2. ``hooks.validate_action`` (raises for an illegal move).
@@ -154,12 +154,17 @@ def handle_action(state: GameState, action: GameAction, hooks: HookSet) -> GameS
         raise OutOfTurnError(
             f"It is '{state.active_player_id}'s turn, not '{action.player_id}'s."
         )
-    if action.action_type not in (ACTION_PLAY, ACTION_PASS):
+    view = state.turn_view
+    if view is None and action.action_type not in (ACTION_PLAY, ACTION_PASS):
         raise InvalidActionError(f"Unknown action type {action.action_type!r}.")
     if action.action_type == ACTION_PLAY:
+        # Preserve specific ownership and illegal-card errors for an attempted play.
         _check_play_cards(state.players[player_idx], action)
-
+    elif view is not None and action.action_type not in view.available_actions:
+        raise InvalidActionError(f"Action {action.action_type!r} is not available this turn.")
     hooks.validate_action(state, action)
+    if action.action_type == ACTION_PLAY and view is not None and ACTION_PLAY not in view.available_actions:
+        raise InvalidActionError("Action 'play' is not available this turn.")
     applied = _hook_state("apply_action", hooks.apply_action(state, action))
     applied = replace(
         applied,

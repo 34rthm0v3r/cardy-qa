@@ -65,6 +65,12 @@ class EngineAdapter:
         self._started = False
         self._state = GameState(config=config, phase=GamePhase.LOBBY)
 
+    def _accept(self, state: GameState) -> None:
+        # Check game-provided metadata before committing a new state.
+        if self._config.turn_view:
+            _ = state.turn_view
+        self._state = state
+
     def start_game(self, players: Sequence[tuple[str, str]]) -> GameState:
         """Build a brand-new game for *players* and make it the current state.
 
@@ -76,7 +82,7 @@ class EngineAdapter:
         """
         rng = random.Random(self._config.shuffle_seed)
         new_state = setup.start_game(setup.create_game(self._config), players, rng)
-        self._state = new_state
+        self._accept(new_state)
         self._started = True
         return new_state
 
@@ -89,7 +95,8 @@ class EngineAdapter:
         ``rules.play_card`` (Sprint 1 path). Everything else goes to
         ``rules.handle_action``, where the default hooks reject a pass, a
         multi-card play and unknown types with ``InvalidActionError``. With
-        custom hooks every action goes to ``rules.handle_action``.
+        custom hooks every action goes to ``rules.handle_action``. An opt-in
+        turn view may also authorize a verb with a game-defined payload.
         """
         if not self._started:
             raise InvalidActionError(
@@ -102,7 +109,7 @@ class EngineAdapter:
             new_state = rules.play_card(previous, game_action.player_id, card_id)
         else:
             new_state = rules.handle_action(previous, game_action, self._hooks)
-        self._state = new_state
+        self._accept(new_state)
         return _to_result(previous, new_state, reason_if_not_ended=None)
 
     def remove_player(self, player_id: str) -> EngineResult:
@@ -114,7 +121,7 @@ class EngineAdapter:
             new_state = rules.remove_player_with_hooks(previous, player_id, self._hooks)
         else:
             new_state = rules.remove_player(previous, player_id)
-        self._state = new_state
+        self._accept(new_state)
         return _to_result(
             previous, new_state, reason_if_not_ended=REASON_PLAYER_DISCONNECTED
         )

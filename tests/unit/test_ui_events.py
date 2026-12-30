@@ -1475,3 +1475,50 @@ def test_local_turn_rejects_ambiguous_label_then_accepts_index() -> None:
     )
     assert client.sent_cards == ["c-2"]
     assert len([line for line in outputs if "ambiguous" in line]) == 1
+
+
+def test_server_omits_pass_and_console_rejects_it_locally() -> None:
+    first = _make_state_payload(active_player_id="player-1", hand_ids=["a1"])
+    first["available_actions"] = ["play"]
+    client = _FakeTableClient()
+    input_fn, outputs, prompts = _make_scripted_io(["pass", "q"])
+    result = run_table_session(
+        client, input_fn=input_fn, output_fn=outputs.append, initial_state=first, receive_timeout=0.05
+    )
+    assert result.quit_requested
+    assert client.pass_count == 0 and not client.sent_cards
+    assert len(prompts) == 2
+    assert all("'pass'" not in prompt for prompt in prompts)
+
+
+def test_console_can_send_a_listed_parameterless_verb_without_playing_a_card() -> None:
+    sent = []
+
+    class ActionClient(_FakeTableClient):
+        def send_action(self, name):
+            sent.append(name)
+
+    first = _make_state_payload(active_player_id="player-1", hand_ids=["a1"])
+    first["available_actions"] = ["ready"]
+    after = _make_state_payload(active_player_id="player-2", hand_ids=["a1"])
+    client = ActionClient(incoming=[WireMessage(MessageType.STATE_UPDATE, after)])
+    read, output, prompts = _make_scripted_io(["1", "ready"])
+    run_table_session(client, input_fn=read, output_fn=output.append, initial_state=first)
+    assert sent == ["ready"]
+    assert not client.sent_cards and not client.pass_count
+    assert all("'ready'" in prompt and "'pass'" not in prompt for prompt in prompts)
+
+
+def test_pass_only_turn_waits_for_manual_pass_and_rejects_card_input():
+    first = _make_state_payload(active_player_id="player-1", hand_ids=["c1"])
+    first["available_actions"] = ["pass"]
+    client = _FakeTableClient(
+        incoming=[WireMessage(MessageType.GAME_OVER, {"reason": "empty_hand"})]
+    )
+    input_fn, output, prompts = _make_scripted_io(["1", "pass"])
+    run_table_session(
+        client, input_fn=input_fn, output_fn=output.append, initial_state=first, receive_timeout=0.05
+    )
+    assert len(prompts) == 2
+    assert all("'pass'" in prompt and "card_id" not in prompt for prompt in prompts)
+    assert not client.sent_cards and client.pass_count == 1

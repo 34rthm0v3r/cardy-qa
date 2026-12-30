@@ -68,7 +68,7 @@ def freeze_custom_state(mapping: Mapping[str, Any]) -> Mapping[str, Any]:
 class GameAction:
     """Unified action issued by a player.
 
-    ``action_type`` is ``ACTION_PLAY`` or ``ACTION_PASS``. For play, ``payload``
+    Games may add verbs to ``ACTION_PLAY`` and ``ACTION_PASS``. For play, ``payload``
     is ``{"card_ids": [str, ...]}`` (not empty, unique, non-empty strings).
     For pass, ``payload`` is ``{}``. The payload is deep-frozen on construction:
     mappings become read-only proxies over a copy, lists become tuples, sets become frozensets.
@@ -133,9 +133,10 @@ class TableProtocol(Protocol):
 class GameStateProtocol(Protocol):
     """Read-only snapshot contract of game state returned by an engine.
 
-    A state may also provide two optional attributes, read with ``getattr``
+    A state may also provide optional attributes, read with ``getattr``
     and deliberately not part of this protocol:
 
+    - ``turn_view``: an optional TurnView for the current state.
     - ``last_action``: ``LastAction | None``.
     - ``custom_state``: a read-only mapping (for example
       ``types.MappingProxyType``) with public sub-round data. Producers must

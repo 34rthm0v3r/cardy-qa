@@ -9,6 +9,7 @@ import importlib
 import inspect
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from typing import Any
 
 from cardy.contracts.config import GameConfig
@@ -58,7 +59,11 @@ def _validate_signature(name: str, target: Callable[..., Any]) -> None:
     except (TypeError, ValueError):
         # Some extension callables do not expose a signature.
         return
-    arity = len(inspect.signature(getattr(DEFAULT_HOOKS, name)).parameters)
+    arity = (
+        1
+        if name == "turn_view"
+        else len(inspect.signature(getattr(DEFAULT_HOOKS, name)).parameters)
+    )
     try:
         signature.bind(*([None] * arity))
     except TypeError as exc:
@@ -95,6 +100,12 @@ def _resolve(hook_name: str, spec: str) -> Callable[..., Any]:
     return target
 
 
+@lru_cache(maxsize=64)
+def load_turn_view(spec: str) -> Callable[..., Any]:
+    """Resolve a trusted projection independently of the five rules callbacks."""
+    return _resolve("turn_view", spec)
+
+
 def load_hooks(config: GameConfig) -> HookSet:
     """Build the hook set for *config* (#71).
 
@@ -103,6 +114,8 @@ def load_hooks(config: GameConfig) -> HookSet:
     path is malformed, the module or attribute is missing, or the target
     cannot be called with the required arguments.
     """
+    if config.turn_view:
+        load_turn_view(config.turn_view)
     hooks = DEFAULT_HOOKS
     for name, spec in (config.hooks or {}).items():
         hooks = replace(hooks, **{name: _resolve(name, spec)})

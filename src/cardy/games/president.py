@@ -20,12 +20,26 @@ from typing import Any
 
 from cardy.contracts.engine import ACTION_PASS, ACTION_PLAY, CUSTOM_STATE_PASSED_PLAYERS, GameAction
 from cardy.contracts.errors import InvalidActionError, InvalidCardError
+from cardy.contracts.view import TurnView
 from cardy.engine import rules
 from cardy.engine.model import GameState, clear_table, with_custom_state
 
 RANKS = ("3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A")
 SPECIAL_RANK = "2"
 CUSTOM_STATE_LAST_PLAY_PLAYER = "last_play_player_id"
+
+
+def turn_view(state: GameState) -> TurnView:
+    """List only possible moves. A player with no playable card still passes manually."""
+    top = state.table.top_card
+    if state.active_player_id is None:
+        return TurnView(())
+    hand = _player(state, state.active_player_id).hand
+    can_play = any(_playable(card, top) for card in hand.cards)
+    actions: tuple[str, ...] = (ACTION_PLAY,) if can_play else ()
+    if top is not None:
+        actions += (ACTION_PASS,)
+    return TurnView(actions, player_tags={pid: ("PASSED",) for pid in _passed(state)})
 
 
 def rank_value(card: Any) -> int:
@@ -39,6 +53,13 @@ def rank_value(card: Any) -> int:
     return RANKS.index(rank)
 
 
+def _playable(card: Any, top: Any | None) -> bool:
+    if card.attribute("rank") == SPECIAL_RANK:
+        return True
+    value = rank_value(card)
+    return top is None or value >= rank_value(top)
+
+
 def validate_action(state: GameState, action: GameAction) -> None:
     """Check a play (one card, equal or higher rank, a 2 always) or a pass (not on an empty table)."""
     if action.action_type == ACTION_PASS:
@@ -50,11 +71,9 @@ def validate_action(state: GameState, action: GameAction) -> None:
         raise InvalidActionError("Exactly one card must be played per turn.")
     player = _player(state, action.player_id)
     card = next(c for c in player.hand.cards if c.card_id == card_ids[0])
-    if card.attribute("rank") == SPECIAL_RANK:
-        return
-    value = rank_value(card)
     top = state.table.top_card
-    if top is not None and value < rank_value(top):
+    if not _playable(card, top):
+        assert top is not None
         raise InvalidCardError(
             f"Card '{card.card_id}' ranks lower than the top card '{top.card_id}'."
         )
@@ -206,5 +225,6 @@ __all__ = [
     "next_turn",
     "on_player_removed",
     "rank_value",
+    "turn_view",
     "validate_action",
 ]
